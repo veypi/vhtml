@@ -256,8 +256,10 @@ export class ModuleContextManager {
     // $mod 二级树的全局层（v0.10.1）：模块 proxy 的 root 链终点。各模块
     // $mod 本地无 key 时读/写穿透到 globals——动态回落取代 addWrapper 复制
     this.globals = Wrap({})
+    const localePreference = localStorage.getItem('i18n_locale') || 'zh-CN'
     this.sharedLocale = Wrap({
-      locale: localStorage.getItem('i18n_locale') || 'zh-CN',
+      locale: localePreference,
+      resolved: I18n.resolveLocale(localePreference),
       fallback: 'en-US',
     })
     this.initLocaleWatcher()
@@ -268,8 +270,12 @@ export class ModuleContextManager {
       () => this.sharedLocale.locale,
       (locale) => {
         localStorage.setItem('i18n_locale', locale)
-        document.documentElement.lang = locale
+        document.documentElement.lang = this.sharedLocale.resolved
       }
+    )
+    Watch(
+      () => this.sharedLocale.resolved,
+      (locale) => { document.documentElement.lang = locale }
     )
   }
 

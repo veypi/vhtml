@@ -6,29 +6,83 @@
 import { Wrap } from './reactive.js'
 
 export function createI18nClass(Wrap, onLocale = () => {}) {
+  const SYSTEM_LOCALE = 'system'
+  // 留在工厂内部：隔离运行时会直接序列化这个函数，不能引用外部辅助函数。
+  // system 只是用户偏好；文案、Intl 与 document.lang 始终使用真实语言标签。
+  const resolveLocale = (preference, systemLanguage = globalThis.navigator?.language) => {
+    if (preference !== SYSTEM_LOCALE) return preference || 'zh-CN'
+    return String(systemLanguage || '').toLowerCase().startsWith('zh') ? 'zh-CN' : 'en-US'
+  }
+
+  // 同一 ModuleContextManager 的各模块共享偏好，也共享订阅者集合。
+  // WeakMap 不延长共享状态的生命周期。
+  const listenerPools = new WeakMap()
+  const poolFor = shared => {
+    let pool = listenerPools.get(shared)
+    if (!pool) {
+      pool = new Set()
+      listenerPools.set(shared, pool)
+    }
+    return pool
+  }
+
 class I18n {
   constructor(sharedState) {
     // 共享状态模式：ModuleContextManager 传入 sharedLocale 对象
     // 多个 I18n 实例共享同一个 locale，一处修改处处生效
-    this._shared = sharedState || { locale: 'zh-CN', fallback: 'en-US' }
+    this._shared = sharedState || { locale: 'zh-CN', resolved: 'zh-CN', fallback: 'en-US' }
+    if (!this._shared.locale) this._shared.locale = 'zh-CN'
+    this._shared.resolved = resolveLocale(this._shared.locale)
     this.messages = Wrap({})
     this._formatters = new Map()
   }
 
-  get locale() { return this._shared.locale }
-  set locale(lang) { this._shared.locale = lang }
+  // locale 始终是实际生效的语言；preference 才可能是 system。
+  get locale() { return this._shared.resolved }
+  set locale(lang) { this.setLocale(lang) }
+  get preference() { return this._shared.locale }
 
   get fallback() { return this._shared.fallback }
 
   setLocale(lang) {
-    if (this._shared.locale === lang) return this
-    this._shared.locale = lang
-    onLocale(lang)
-    this._formatters.clear()
+    const preference = lang || 'zh-CN'
+    const resolved = resolveLocale(preference)
+    if (this._shared.locale === preference && this._shared.resolved === resolved) return this
+    this._shared.locale = preference
+    this._shared.resolved = resolved
+    this.didChangeLocale(preference, resolved)
     return this
   }
 
+  // 操作系统语言变化时由应用入口调用；仅 system 偏好需要重新解析。
+  refreshLocale() {
+    if (this._shared.locale !== SYSTEM_LOCALE) return this
+    const resolved = resolveLocale(SYSTEM_LOCALE)
+    if (this._shared.resolved === resolved) return this
+    this._shared.resolved = resolved
+    this.didChangeLocale(SYSTEM_LOCALE, resolved)
+    return this
+  }
+
+  didChangeLocale(preference, resolved) {
+    onLocale(resolved)
+    this._formatters.clear()
+    const state = { preference, locale: resolved }
+    for (const listener of [...poolFor(this._shared)]) listener(state)
+  }
+
+  subscribe(listener) {
+    if (typeof listener !== 'function') throw new TypeError('i18n listener must be a function')
+    const pool = poolFor(this._shared)
+    pool.add(listener)
+    return () => { pool.delete(listener) }
+  }
+
   getLocale() {
+    return this._shared.resolved
+  }
+
+  getPreference() {
     return this._shared.locale
   }
 
@@ -52,11 +106,12 @@ class I18n {
 
   t(key, options = {}) {
     const {
-      locale = this.locale,
+      locale: requestedLocale = this.locale,
       fallback = this.fallback,
       count,
       ...vars
     } = options
+    const locale = resolveLocale(requestedLocale)
     const replaceVars = count === undefined ? vars : { ...vars, count }
 
     let str = this.messages[locale]?.[key]
@@ -80,7 +135,8 @@ class I18n {
   }
 
   d(date, options = {}) {
-    const { locale = this.locale, ...fmtOptions } = options
+    const { locale: requestedLocale = this.locale, ...fmtOptions } = options
+    const locale = resolveLocale(requestedLocale)
     const cacheKey = `d:${locale}:${JSON.stringify(fmtOptions)}`
     if (!this._formatters.has(cacheKey)) {
       this._formatters.set(cacheKey, new Intl.DateTimeFormat(locale, {
@@ -92,7 +148,8 @@ class I18n {
   }
 
   n(num, options = {}) {
-    const { locale = this.locale, ...fmtOptions } = options
+    const { locale: requestedLocale = this.locale, ...fmtOptions } = options
+    const locale = resolveLocale(requestedLocale)
     const cacheKey = `n:${locale}:${JSON.stringify(fmtOptions)}`
     if (!this._formatters.has(cacheKey)) {
       this._formatters.set(cacheKey, new Intl.NumberFormat(locale, {
@@ -107,7 +164,8 @@ class I18n {
   }
 
   rtf(value, unit = 'day', options = {}) {
-    const { locale = this.locale, ...fmtOptions } = options
+    const { locale: requestedLocale = this.locale, ...fmtOptions } = options
+    const locale = resolveLocale(requestedLocale)
     const cacheKey = `rtf:${locale}:${JSON.stringify(fmtOptions)}`
     if (!this._formatters.has(cacheKey)) {
       this._formatters.set(cacheKey, new Intl.RelativeTimeFormat(locale, {
@@ -118,6 +176,7 @@ class I18n {
   }
 
   has(key, locale = this.locale) {
+    locale = resolveLocale(locale)
     const value = this.messages[locale]?.[key]
     if (value === undefined) return false
     if (typeof value !== 'object' || value === null || Array.isArray(value)) return true
@@ -130,6 +189,7 @@ class I18n {
 }
 
 
+I18n.resolveLocale = resolveLocale
 return I18n
 }
 

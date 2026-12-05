@@ -1,15 +1,16 @@
 /*
  * dialog_lazy.test.js — v-dialog 懒创建回归
  *
- * 锁定 2026-08-19 vhtml-ui dialog.html 重构：
- * 对话框 overlay 从「挂载即创建并 teleport 到 body（v-show 隐藏）」
- * 改为「v-if 懒创建，首次 visible=true 才编译+teleport」。
+ * 锁定 vhtml-ui 当前 dialog 契约（v0.1.9 起改用原生 <dialog>）：
+ * 对话框是组件内的 `<dialog class="v-dialog" v-if="opened">`，不再把 overlay
+ * teleport 到 body；打开走 `showModal()`（top layer、焦点圈定、Esc、焦点恢复），
+ * 关闭走 `close()`。
  *
  * 行为锁定：
- *   1. 挂载后（未打开）document.body 中不存在 .v-dialog-overlay（零 DOM 驻留）
- *   2. visible=true 后 overlay 被编译并 teleport 到 body 且可见
- *   3. 关闭后 overlay 保留在 body（keep-alive）但 v-show 隐藏；重开无重建
- *   4. 宿主销毁时 overlay 从 body 移除
+ *   1. 挂载后（未打开）DOM 中不存在 dialog.v-dialog（零 DOM 驻留）
+ *   2. visible=true 后 dialog 被编译并 showModal（open 属性），投影内容渲染，body 锁滚动
+ *   3. 关闭后 dialog 元素保留（keep-alive）但 open 属性移除，body 滚动恢复；重开无重建
+ *   4. 宿主销毁时 dialog 关闭并恢复滚动，宿主移除后 DOM 中不再有 dialog
  *
  * dialog.html 从 vhtml-ui 本地检出读盘（fetch 打桩）；文件不存在则跳过。
  */
@@ -57,8 +58,9 @@ win.fetch = globalThis.fetch
 const { default: VHTML } = await import('../src/index.js')
 
 const flush = (ms = 120) => new Promise((resolve) => setTimeout(resolve, ms))
+const findDialog = () => document.querySelector('dialog.v-dialog')
 
-test('v-dialog 懒创建：未打开零 DOM，打开后 teleport，关闭保留，销毁清理', async () => {
+test('v-dialog 懒创建：未打开零 DOM，打开后 showModal，关闭保留，销毁清理', async () => {
   const host = document.createElement('div')
   host.innerHTML = `<v-dialog v:visible="show" title="T1"><p class="dlg-content">hello</p></v-dialog>`
   document.body.appendChild(host)
@@ -66,37 +68,42 @@ test('v-dialog 懒创建：未打开零 DOM，打开后 teleport，关闭保留�
   await app.ready
   await flush()
 
-  // 1) 未打开：body 中无 overlay
-  assert.equal(document.body.querySelector('.v-dialog-overlay'), null, 'closed dialog must not mount overlay')
+  // 1) 未打开：DOM 中无 dialog，body 未锁滚动
+  assert.equal(findDialog() === null, true, 'closed dialog must not mount <dialog>')
+  assert.equal(document.body.style.overflow, '', 'closed dialog must not lock body scroll')
 
-  // 2) 打开：overlay 编译并 teleport 到 body
+  // 2) 打开：dialog 编译并 showModal（open 属性），投影内容渲染，body 锁滚动
   app._data.show = true
   await flush()
   await flush()
-  const overlay = document.body.querySelector('.v-dialog-overlay')
-  assert.ok(overlay, 'opened dialog overlay should be teleported to body')
-  assert.notEqual(overlay.style.display, 'none', 'opened overlay should be visible')
-  assert.ok(overlay.querySelector('.dlg-content'), 'projected slot content rendered')
+  const dialog = findDialog()
+  assert.equal(dialog !== null, true, 'opened dialog must mount <dialog>')
+  assert.equal(dialog.hasAttribute('open'), true, 'opened dialog must be modal-open')
+  assert.equal(dialog.querySelector('.dlg-content') !== null, true, 'projected slot content rendered')
+  assert.equal(dialog.closest('v-dialog') !== null, true, 'dialog stays inside its host component')
+  assert.equal(document.body.style.overflow, 'hidden', 'opened dialog locks body scroll')
 
-  // 3) 关闭：overlay 保留在 body 但隐藏（keep-alive，重开无重建）
+  // 3) 关闭：元素保留但 open 移除（keep-alive，重开无重建），滚动恢复
   app._data.show = false
   await flush()
-  const overlayAfterClose = document.body.querySelector('.v-dialog-overlay')
-  assert.ok(overlayAfterClose, 'closed overlay stays in body (keep-alive)')
-  assert.equal(overlayAfterClose.style.display, 'none', 'closed overlay hidden via v-show')
-  assert.equal(overlayAfterClose, overlay, 'same overlay element reused')
+  const afterClose = findDialog()
+  assert.equal(afterClose === dialog, true, 'closed dialog keeps the same element')
+  assert.equal(afterClose.hasAttribute('open'), false, 'closed dialog is not open')
+  assert.equal(document.body.style.overflow, '', 'closed dialog restores body scroll')
 
-  // 4) 重开：同一元素重新显示
+  // 4) 重开：同一元素再次 showModal
   app._data.show = true
   await flush()
-  assert.notEqual(overlay.style.display, 'none', 'reopened overlay visible')
+  assert.equal(findDialog() === dialog, true, 'reopened dialog reuses the same element')
+  assert.equal(dialog.hasAttribute('open'), true, 'reopened dialog is modal-open again')
 
-  // 5) 销毁宿主：overlay 从 body 移除
+  // 5) 销毁宿主：dialog 关闭并恢复滚动；宿主移除后 DOM 中无 dialog
   app._data.show = false
   await flush()
   app.destroy?.()
   await flush()
-  assert.equal(document.body.querySelector('.v-dialog-overlay'), null, 'disposed dialog removes overlay from body')
-
+  assert.equal(findDialog()?.hasAttribute('open') === true, false, 'disposed dialog is closed')
+  assert.equal(document.body.style.overflow, '', 'disposed dialog restores body scroll')
   host.remove()
+  assert.equal(findDialog() === null, true, 'removed host leaves no dialog in the document')
 })

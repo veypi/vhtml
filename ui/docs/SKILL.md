@@ -519,13 +519,21 @@ $mod.$bus.off('evt', fn)
 | API | description |
 | --- | --- |
 | `$t(key, { count, ...vars })` | translate; `{{var}}` interpolation, `.zero` / `.one` / `.other` plural forms |
-| `$i18n.setLocale(lang)` / `getLocale()` | current locale, shared across modules in the page |
+| `$i18n.setLocale(preference)` | set locale preference, shared across modules; `system` follows the OS/browser language |
+| `$i18n.getPreference()` / `getLocale()` | stored preference / resolved real locale used by translations and Intl |
+| `$i18n.subscribe(fn)` / `refreshLocale()` | subscribe to preference/resolved changes / re-resolve `system` after `languagechange` |
 | `$i18n.load(messages, merge = true)` | load translations; `merge: false` replaces |
 | `$i18n.d(date, opts?)` | `Intl.DateTimeFormat` |
 | `$i18n.n(num, opts?)` | `Intl.NumberFormat` |
 | `$i18n.c(num, currency, opts?)` | currency formatting |
 | `$i18n.rtf(value, unit, opts?)` | relative time ("3 days ago") |
 | `$i18n.has(key, locale?)` / `getLocales()` | key existence / loaded locale list |
+
+Preference vs resolved locale: `setLocale('system')` stores only the preference (`localStorage['i18n_locale']`); `getLocale()`, `$i18n.locale`, `$t`, the Intl helpers and `document.documentElement.lang` always use the resolved real locale. Modules of one page share both the preference and the subscriber set — `subscribe(fn)` returns an unsubscribe function, and same-value writes do not notify. Only the `system` preference needs re-resolving when the OS/browser language changes, and the app entry owns that hook:
+
+```js
+window.addEventListener('languagechange', () => $mod.$i18n.refreshLocale())
+```
 
 Key scanning via CLI:
 

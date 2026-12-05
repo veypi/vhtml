@@ -36,7 +36,7 @@ $data → $mod → $sys → 平台对象
 |-----|------|
 | `scoped` | 模块路径前缀，如 `/page`，根模块为 `""` |
 | `$bus` | 模块级 EventBus |
-| `$i18n` | I18n 实例 |
+| `$i18n` | I18n 实例（语言偏好与解析后的实际语言分离，`system` 跟随系统；契约见 [SKILL.md](../../ui/docs/SKILL.md) 的 i18n 节） |
 | `$t(key, params)` | 翻译函数 |
 | `fetch(url, options)` | scoped fetch，相对路径自动加 scoped 前缀 |
 

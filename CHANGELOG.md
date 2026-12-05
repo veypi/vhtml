@@ -1,5 +1,13 @@
 # 更新日志
 
+## [0.13.7] - 2026-12-06
+
+- **i18n 支持跟随系统与全局偏好订阅**：`$i18n.setLocale('system')` 只保存偏好；`getLocale()`、文案与 Intl 始终使用解析后的真实语言，新增 `getPreference()`、`subscribe()` 和 `refreshLocale()`。系统语言变化后由应用入口在 `languagechange` 中重解析；同一页面的模块共享偏好与订阅，同值修改不通知。新增 3 项覆盖中文/英文解析、Intl、跨模块订阅与系统语言刷新。**需重新构建 `dist/`（已重建）。**
+
+- **复数回退不再因缺 `.zero` / `.one` 露出原始 key**：`t()` 在 `count=0` / `count=1` 且词条未定义 `.zero` / `.one` 时按 `.other` 回退（回归：跟随系统那批改动把条件收紧成直接取 `.zero` / `.one`，缺失时返回 key）。新增 1 例覆盖只有 `other` 的词条。
+
+- **测试对齐 vhtml-ui 当前 dialog 契约**：`test/dialog_lazy.test.js` 此前锁的是 vhtml-ui v0.1.9 之前的 `.v-dialog-overlay` teleport 契约（现已改原生 `<dialog>` + `showModal()`），必然失败；改为锁「未打开零 DOM → 打开 showModal 并锁滚动 → 关闭保留元素并恢复滚动 → 销毁清理」。
+
 ## [0.13.6] - 2026-11-27
 
 - **setup 静态 import 改并发加载**：`<script setup>` 的静态 import 此前在 `imports.js` 的 `parseImports` 里逐条串行 `await`——N 个 import = N 次串行往返（平台布局 `layout/os.html` 的 setup 有 17 个 import，首屏要串 17 个来回），且任何一次卡顿都会把整页拖住。现在改为并发加载（`Promise.allSettled`），绑定装配仍按语句顺序、报错仍取第一条失败语句（与串行语义一致；`allSettled` 避免其余请求的 rejection 变成未处理拒绝）。首屏少 16 个往返，暴露在网络抖动里的时间窗大幅缩短。新增 `test/import_parallel_retry.test.js` 1 例（并发耗时断言 + 三个绑定都正确）。
