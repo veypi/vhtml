@@ -142,11 +142,14 @@ test('template scope lookup and invalidation use canonical resource identities',
   const fetch = globalThis.fetch
   const manager = new ModuleContextManager(),
     loader = new TemplateLoader(manager)
-  globalThis.fetch = async (input) =>
-    new Response(String(input).endsWith('/env.js') ? '' : '<body>ok</body>', {
-      status: String(input).endsWith('/env.js') ? 404 : 200,
+  // env.js 探测是引导请求，URL 带一次性 nonce（?__vn=）：按 pathname 判定。
+  globalThis.fetch = async (input) => {
+    const env = new URL(String(input), 'http://localhost').pathname.endsWith('/env.js')
+    return new Response(env ? '' : '<body>ok</body>', {
+      status: env ? 404 : 200,
       headers: { 'vhtml-scoped': '/demo' },
     })
+  }
   try {
     const descriptor = await loader.fetchUI('/demo/page.html?v=1')
     const runtime = { $mod: descriptor.mod }

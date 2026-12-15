@@ -76,7 +76,8 @@ test('body attribute expressions stay with their authoring module and first poli
 test('DOM handles and events expose only the module document and Window', async () => {
   const manager = new ModuleContextManager(), loader = new TemplateLoader(manager)
   const host = document.createElement('div'); document.body.append(host)
-  globalThis.fetch = async input => new Response(String(input).endsWith('env.js') ? 'export default mod => {}' : `<body><button ref="button" @click="inspect">test</button><p>{{result}}</p><script setup>result='';inspect = event => { result = [$refs.button.ownerDocument === document, event.target.ownerDocument.defaultView === window, $node.parentElement === null, event.target === $refs.button].join(':') }</script></body>`, { headers: {'vhtml-scoped':'/modules/demo','vhtml-unsafe':''} })
+  // env.js 探测是引导请求，URL 带一次性 nonce（?__vn=）：按 pathname 判定。
+  globalThis.fetch = async input => new Response(new URL(String(input), 'http://localhost').pathname.endsWith('env.js') ? 'export default mod => {}' : `<body><button ref="button" @click="inspect">test</button><p>{{result}}</p><script setup>result='';inspect = event => { result = [$refs.button.ownerDocument === document, event.target.ownerDocument.defaultView === window, $node.parentElement === null, event.target === $refs.button].join(':') }</script></body>`, { headers: {'vhtml-scoped':'/modules/demo','vhtml-unsafe':''} })
   let record
   try {
     const descriptor=await loader.fetchUI('/modules/demo/dom.html'); record=moduleRecord(descriptor.mod)

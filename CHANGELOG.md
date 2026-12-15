@@ -1,5 +1,13 @@
 # 更新日志
 
+## [0.13.8] - 2026-12-16
+
+- **资源缓存键版本化（`vhtml-version` 头 + `?__v=` 参数）**：embed 挂载点按内容哈希派生版本号并通过 `vhtml-version` 响应头下发；前端模块学到版本号后，同模块的 GET 请求追加 `?__v=<version>`——内容在该版本内不变，浏览器与 CDN 可直接长缓存，源站不按版本存多份（query 对源站无感）。跨模块引用用目标模块的版本号（`ModuleContextManager.versionFor` 按最长前缀匹配已知模块）。版本未知时（跨模块首次接触、debug 磁盘直读）走引导请求：一次性 nonce `?__vn=` + `no-cache`，保证回源并从当前响应头学到对方的版本号；模块失效（`clear` / `clearScoped`）后版本号标记为待刷新，重建时重新探测，不会继续用旧版本键请求旧内容。非 GET 的写入与信标请求不带版本参数；`templateRef` 剔除 `__v` / `__vn` 参数，保证组件 ref 与槽规则键跨版本稳定。debug 磁盘直读模式改发 `Cache-Control: no-store`（此前走 handler 默认的 max-age=600，改完刷新看不到）。新增 `test/versioned_url.test.js` 7 例（版本选择、nonce 引导、响应头解析与非法值、GET 与写入的 URL 区分、ref 稳定性、模板装载的已知版本与引导路径）；全量 421 项测试、生产构建与 sandbox 构建检查通过，`dist/` 已重建。
+
+- **修复代理与自己的裸对象合并时清空数组字段**：`mergeIntoProxy` 现在识别 `oldValue` 代理背后的 target 就是 `newValue` 的情况并直接 no-op；数组分支不再先清空自身再从自身拷贝。该问题会在函数源 `v-for` 返回跨渲染缓存裸对象时清空组内 `blocks` 等数组字段。新增对象与嵌套数组自合并回归；全量测试、生产构建和 sandbox 构建检查通过，`dist/` 已重建。
+
+- **模块沙箱与运行时测试对齐引导请求**：env.js 探测请求的 URL 现在带一次性 nonce（`?__vn=`），测试夹具改按 pathname 判定，不再按字符串后缀匹配。
+
 ## [0.13.7] - 2026-12-06
 
 - **i18n 支持跟随系统与全局偏好订阅**：`$i18n.setLocale('system')` 只保存偏好；`getLocale()`、文案与 Intl 始终使用解析后的真实语言，新增 `getPreference()`、`subscribe()` 和 `refreshLocale()`。系统语言变化后由应用入口在 `languagechange` 中重解析；同一页面的模块共享偏好与订阅，同值修改不通知。新增 3 项覆盖中文/英文解析、Intl、跨模块订阅与系统语言刷新。**需重新构建 `dist/`（已重建）。**

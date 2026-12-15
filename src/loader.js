@@ -9,6 +9,9 @@ import {
   resourceKey,
   resourceMatcher,
   platformResources,
+  versionedHref,
+  bootstrapHref,
+  withinModule,
 } from './resource.js'
 import { bumpImportEpoch } from './imports.js'
 import moduleContextManager from './module.js'
@@ -27,8 +30,18 @@ import { templateRef } from './url.js'
 class ResourceLoader {
   loadedLinks = new Set()
   loadedStyles = new Set()
+  moduleManager = null   // 跨模块资源的版本号要查目标模块（TemplateLoader 注入）
   #styleNodes = new Map()  // key → style 节点（片段样式释放用）
   #styleRefs = new Map()   // key → 引用计数（组件与片段可共享同一文件样式）
+
+  // 模板资源请求的缓存键：同模块用本模块版本，跨模块用目标模块已知的版本；
+  // 都没有则用干净 URL。
+  versioned(href, resources) {
+    return (
+      versionedHref(href, resources, this.moduleManager?.versionFor(href) || '') ||
+      href
+    )
+  }
 
   loadStyle(text, source) {
     if (!text) return
@@ -83,21 +96,22 @@ class ResourceLoader {
     const { resources, execution, meta } = moduleRecord(descriptor.mod)
     for (const script of [descriptor.setup, ...descriptor.scripts]) {
       if (!script?.src) continue
-      script.code = await resources.text(script.src, { from: descriptor.url })
+      // source 保持干净 URL（诊断与相对解析基准）；网络请求才带版本键。
+      const source = resources.resolve(script.src, { from: descriptor.url }).href
+      script.code = await resources.text(this.versioned(source, resources))
       assertCurrent?.()
-      script.source = resources.resolve(script.src, {
-        from: descriptor.url,
-      }).href
+      script.source = source
     }
     this.loadStyle(descriptor.styles, descriptor.url)
     for (const head of descriptor.heads) {
       if (head.tag === 'script') {
-        if (head.src)
+        if (head.src) {
+          const src = resources.resolve(head.src).href
           await execution.externalScript(
-            resources.resolve(head.src).href,
+            this.versioned(src, resources),
             head.type
           )
-        else if (head.code)
+        } else if (head.code)
           await execution.script(head.code, descriptor.url, descriptor.mod)
       } else if (head.tag === 'link') {
         const href = resources.resolve(head.href).href
@@ -120,7 +134,7 @@ class ResourceLoader {
         } else if (!this.loadedLinks.has(href)) {
           const link = document.createElement('link')
           for (const [name, value] of head.attrs) link.setAttribute(name, value)
-          link.href = href
+          link.href = this.versioned(href, resources)
           this.loadedLinks.add(href)
           document.head.appendChild(link)
         }
@@ -232,6 +246,7 @@ export class TemplateLoader {
     this.moduleManager = moduleManager
     this.cache = new Map()
     this.resourceLoader = new ResourceLoader()
+    this.resourceLoader.moduleManager = moduleManager
     this.parser = new TemplateParser()
   }
 
@@ -391,9 +406,22 @@ export class TemplateLoader {
   }
 
   async doFetchUI(fetchUrl, resources, owner, assertCurrent) {
-    const lease = await resources.open(fetchUrl, {
+    // 版本已知（目标模块的版本）→ 带版本 URL，内容在该版本内不变，浏览器与 CDN
+    // 都可以直接缓存。同模块但无版本（debug / 不发版本的挂载点）→ 干净 URL +
+    // no-cache，与旧行为一致。版本未知（跨模块首次接触 / 目标已失效）→ 一次性
+    // nonce + no-cache，保证回源并从响应头学到对方当前版本号。描述符始终用干净
+    // 的 fetchUrl（ref / 缓存键 / 相对解析基准都不带版本参数）。
+    const versioned = versionedHref(
+      fetchUrl,
+      resources,
+      this.moduleManager.versionFor(fetchUrl)
+    )
+    const address =
+      versioned ||
+      (withinModule(resources, fetchUrl) ? fetchUrl : bootstrapHref(fetchUrl))
+    const lease = await resources.open(address, {
       headers: { 'X-No-Fallback': '1' },
-      cache: 'no-cache',
+      cache: versioned ? 'default' : 'no-cache',
       signal: AbortSignal.timeout(FETCH_TIMEOUT),
     })
     try {

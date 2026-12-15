@@ -305,6 +305,19 @@ test('mergeIntoProxy: non-mergeable inputs pass through untouched', () => {
   assert.deepEqual([...mergeIntoProxy(other, [1, 2])], [1, 2], 'array ← array rebuilds in place')
 })
 
+test('mergeIntoProxy: 旧代理 ← 它自己的裸对象是 no-op（数组字段不被清空）', () => {
+  const raw = { id: 'g', blocks: [{ kind: 'menu' }] }
+  const p = Wrap({ g: raw })
+  const merged = mergeIntoProxy(p.g, raw)
+  assert.equal(merged, p.g, 'returns the original proxy')
+  assert.equal(raw.blocks.length, 1, 'raw array survives')
+  assert.equal(p.g.blocks.length, 1)
+  const nested = { list: [1, 2] }
+  const q = Wrap({ n: nested })
+  mergeIntoProxy(q.n, nested)
+  assert.deepEqual([...q.n.list], [1, 2], 'nested self-merge is a no-op too')
+})
+
 test('cascadeErrors registry is a capped ring (no unbounded growth)', async () => {
   const reg = window.__vhtml_dev.cascadeErrors
   const sentinel = { round: -1, message: 'sentinel', at: 0 }

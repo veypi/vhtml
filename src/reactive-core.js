@@ -404,6 +404,9 @@ function getArrayMutator(key, receiver) {
 function mergeIntoProxy(oldValue, newValue) {
   if (!oldValue || !oldValue[isProxy] || !isProxyType(newValue)) return newValue
   if (newValue[isProxy] && newValue[DataID] === oldValue[DataID]) return newValue
+  // newValue 就是 oldValue 背后的裸对象：合并等于自己写自己。数组分支会先
+  // length = 0 再从同一个（已清空的）数组拷贝 → 数组字段被清空，必须短路。
+  if (proxyMeta.get(oldValue)?.target === newValue) return oldValue
   if (Array.isArray(oldValue)) {
     if (!Array.isArray(newValue)) return newValue
     return batch(() => {

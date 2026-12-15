@@ -1,5 +1,5 @@
 import { moduleRecord } from './execution/context.js'
-import { resourcesFor } from './resource.js'
+import { resourcesFor, versionedHref } from './resource.js'
 import { prepareSource } from './execution/source.js'
 import { withTimeout } from './utils.js'
 
@@ -82,7 +82,8 @@ export function importModule(specifier, runtime = {}, source = '') {
     .href
   const url = new URL(resources.resolve(specifier, { from }).href)
   if (!/\.[^/]+$/.test(url.pathname)) url.pathname += '.js'
-  return importNative(url.href)
+  // 缓存键带模块版本（版本未知时原样：模块图不因无版本而退化）。
+  return importNative(versionedHref(url.href, resources) || url.href)
 }
 
 export async function parseImports(code, data = {}, runtime = {}, source = '') {

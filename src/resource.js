@@ -87,6 +87,69 @@ export class ResourceError extends Error {
   }
 }
 
+// ---- 版本化缓存键（CDN / 浏览器缓存失效）----
+//
+// 挂载点回 `vhtml-version` 响应头（由该挂载点内容派生）。模块从首次响应
+// 学到版本后，同模块的 GET 追加稳定的 `?__v=<version>`：URL 变即缓存键变，旧
+// 版本内容自然失效；带版本的 URL 在该版本内内容不变，可被长缓存。源站不按
+// 版本存多份——它只按 path 取当前文件，query 对它无感。
+// 版本未知（模块引导请求 / debug 磁盘直读）时不追加：引导请求由调用方带一次性
+// nonce（bootstrapHref）保证回源，否则会从缓存里的旧响应学到旧版本号。
+// 参数名带 `__` 前缀，与框架既有的 `__ve`/`__vr` 同档，不撞应用自己的 query。
+export const VERSION_PARAM = '__v'
+export const NONCE_PARAM = '__vn'
+
+const VERSION_RE = /^[A-Za-z0-9._-]{1,64}$/
+
+export function normalizeVersion(value) {
+  const version = String(value ?? '').trim()
+  return VERSION_RE.test(version) ? version : ''
+}
+
+function cacheKeyHref(href, param, value) {
+  let url
+  try {
+    url = new URL(href, window.location.origin)
+  } catch (_) {
+    return null
+  }
+  // 跨源资源（CDN 三方库）不加参数：改 URL 可能打穿对方的缓存策略。
+  if (url.origin !== window.location.origin) return null
+  if (url.searchParams.has(param)) return null // 调用方显式给了，原样尊重
+  url.searchParams.set(param, value)
+  return url.href
+}
+
+// 目标是否落在该模块根内（跨模块引用 / 平台根资源为 false）。
+export function withinModule(resources, href) {
+  try {
+    return within(
+      new URL(resources.meta.root),
+      new URL(href, window.location.origin)
+    )
+  } catch (_) {
+    return false
+  }
+}
+
+// 版本号必须属于 URL 所属的模块：同模块用本模块版本；跨模块用目标模块的版本
+// （targetVersion，调用方从模块注册表查）——带错模块的版本，对方换号时键不变。
+// 无版本（未知 / 失效待重建 / 跨源）→ null，调用方按无版本处理。
+export function versionedHref(href, resources, targetVersion = '') {
+  const version = withinModule(resources, href)
+    ? resources?.meta?.version
+    : targetVersion
+  if (!version) return null
+  return cacheKeyHref(href, VERSION_PARAM, version)
+}
+
+// 引导请求（模块首次接触）：一次性 nonce，保证穿过 CDN/浏览器缓存回源——
+// 当前版本号只能从当前响应头里学。
+export function bootstrapHref(href) {
+  const nonce = Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+  return cacheKeyHref(href, NONCE_PARAM, nonce) || href
+}
+
 export function moduleIdentity(scoped, origin) {
   const url = new URL(scoped || '/', origin)
   if (
@@ -127,7 +190,11 @@ export function readModuleMeta(response, entryURL) {
       entryURL
     )
   }
-  return Object.freeze({ ...identity, unsafe })
+  return Object.freeze({
+    ...identity,
+    unsafe,
+    version: normalizeVersion(response.headers.get('vhtml-version')),
+  })
 }
 
 function within(root, url) {
@@ -157,6 +224,7 @@ export class ModuleResources {
     this.meta = Object.freeze({
       ...moduleIdentity(meta.scoped, meta.origin),
       unsafe: !!meta.unsafe,
+      version: normalizeVersion(meta.version),
     })
     this.#root = new URL(this.meta.root)
     this.#fetch =
@@ -235,6 +303,12 @@ export class ModuleResources {
     const controller = new AbortController()
     const sourceRequest =
       typeof Request !== 'undefined' && input instanceof Request ? input : null
+    // 缓存键版本化只作用于读取：写入/信标请求的 URL 不动。
+    const method = String(init.method || sourceRequest?.method || 'GET').toUpperCase()
+    const address =
+      method === 'GET' || method === 'HEAD'
+        ? versionedHref(resource.href, this) || resource.href
+        : resource.href
     const external = init.signal || sourceRequest?.signal
     const abort = () => controller.abort(external.reason)
     external?.addEventListener('abort', abort, { once: true })
@@ -251,8 +325,8 @@ export class ModuleResources {
       const options = { ...init, signal: controller.signal }
       if (this.meta.unsafe) options.redirect = 'error'
       const source = sourceRequest
-        ? new Request(resource.href, sourceRequest)
-        : resource.href
+        ? new Request(address, sourceRequest)
+        : address
       const response = await this.#fetch(source, options)
       if (this.#closed || controller.signal.aborted)
         throw new Error('Module request was aborted')
