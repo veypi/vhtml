@@ -1,6 +1,8 @@
 # 更新日志
 
-## [未发布]
+## [0.14.0] - 2026-12-17
+
+- **依赖 vigo v0.9.0（破坏性）**：`go.mod` 从 vigo v0.7.4 升到 v0.9.0。vigo v0.9.0 删除了 `contrib/ufs`，仍在自己代码里 import `vigo/contrib/ufs` 的下游会被 MVS 一起抬到 v0.9.0 并编译失败，需先迁到 `vfs` / `vigo/static`。vhtml 自身的导出签名（`SpaConfig` 等）未变。
 
 - **静态资源改用 `vigo/static`**：框架路由、`WrapUI`/`SPAHandler` 与 CLI dev 路由不再依赖 `vigo/contrib/ufs`——debug 磁盘直读改 `os.DirFS`（不再拒绝符号链接），embed 继续 `fs.Sub`，多层联合改 `static.NewMultiFS`，handler 经 `vigo.MountHandler` 挂载（看到相对挂载点的路径）。`embedETags` 的键改为 fs 路径（此前带前导 `/`，注入的 ETag 表实际从未命中）；`SpaConfig` 导出的三元组现在直接对应 `static.WithSPA`。
 
