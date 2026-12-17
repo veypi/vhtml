@@ -13,19 +13,20 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"path"
 	"sort"
 
 	"github.com/veypi/vigo"
-	"github.com/veypi/vigo/contrib/ufs"
+	"github.com/veypi/vigo/static"
 	"github.com/veypi/vigo/utils"
 )
 
 var Router = vigo.NewRouter()
 
-// embedETags 预计算 FS 的内容哈希 etag 表（path → quoted etag）。
-// go:embed 文件 mtime 恒为零 → vigo 默认 etag（size+mtime）退化为尺寸函数，
+// embedETags 预计算 FS 的内容哈希 etag 表（fs 路径 → quoted etag）。
+// go:embed 文件 mtime 恒为零 → size+mtime 形态的 etag 退化为尺寸函数，
 // 同尺寸改动 304 假命中、发旧缓存内容（生产构建升级后浏览器不更新）。
 // 启动时对 FS 全量哈希一次（文件在内存，成本可忽略），静态文件全部内容寻址。
 func embedETags(fsys fs.FS) map[string]string {
@@ -38,7 +39,7 @@ func embedETags(fsys fs.FS) map[string]string {
 		if err != nil {
 			return nil
 		}
-		out["/"+p] = fmt.Sprintf(`"%x"`, sha1.Sum(data))
+		out[p] = fmt.Sprintf(`"%x"`, sha1.Sum(data))
 		return nil
 	})
 	return out
@@ -84,8 +85,8 @@ func init() {
 	if !srcMode {
 		current = ""
 	}
-	var lfs fs.FS = ufs.NewMultiFS(frameworkFS(srcMode, current), resourceFS(srcfs, "src", current), resourceFS(uifs, "ui", current))
-	opts := []ufs.HttpOption{ufs.WithSpa("root.html", nil, func() map[string]any { return map[string]any{"scoped": Router.String()} })}
+	var lfs fs.FS = static.NewMultiFS(frameworkFS(srcMode, current), resourceFS(srcfs, "src", current), resourceFS(uifs, "ui", current))
+	opts := []static.Option{static.WithSPA("root.html", nil, func() map[string]any { return map[string]any{"scoped": Router.String()} })}
 	// srcMode 磁盘直读、实时编辑：不发版本号（前端按无版本处理），且一律
 	// no-store——debug 的意义就是改完刷新即见；handler 默认的 max-age=600 会让
 	// JS/JSON 吃十分钟旧缓存（模板靠 loader 的 no-cache 幸免）。embed 构建才内容
@@ -94,9 +95,9 @@ func init() {
 	if !srcMode {
 		etags := embedETags(lfs)
 		version = manifestVersion(etags)
-		opts = append(opts, ufs.WithETagCache(etags))
+		opts = append(opts, static.WithETagCache(etags))
 	} else {
-		opts = append(opts, ufs.WithCacheControl("no-store"))
+		opts = append(opts, static.WithCacheControl("no-store"))
 	}
 	renderEnv := func(x *vigo.X) {
 		x.Header().Set("vhtml-scoped", Router.String())
@@ -105,7 +106,7 @@ func init() {
 			x.Header().Set("vhtml-version", version)
 		}
 	}
-	Router.Get("/{path:*}", renderEnv, ufs.NewHandler(&lfs, opts...))
+	Router.Get("/{path:*}", renderEnv, vigo.MountHandler(Router, static.NewHandler(lfs, opts...)))
 }
 
 // SPAHandler 构建 SPA 壳 handler（root.html 模板 + scoped 注入 + env 响应头 +
@@ -119,11 +120,11 @@ func SPAHandler(router vigo.Router, uiFS embed.FS, args ...string) func(*vigo.X)
 	return spaHandler(router, uiFS, utils.CurrentDir(1), args...)
 }
 
-// SpaConfig 导出 SPA 壳的 ufs.WithSpa 三元配置（壳文件名、壳内容、scoped 注入
-// resolver），供需要"文件优先 + 目录/缺失对浏览器导航成壳"协商语义的 UFS handler
+// SpaConfig 导出 SPA 壳的 static.WithSPA 三元配置（壳文件名、壳内容、scoped 注入
+// resolver），供需要"文件优先 + 目录/缺失对浏览器导航成壳"协商语义的静态 handler
 // 直接挂载（如 aic /fs/cloud 文件服务：文件直出不变；目录/缺失的导航回落壳，raw
 // 仍 JSON/404）。SPAHandler 是其成品 handler 封装（含 env 响应头）。content 非 nil
-// 时 handler 不读自身 FS——/fs/cloud 的 FS 是用户 UFS，里面没有 root.html。
+// 时 handler 不读自身 FS——/fs/cloud 的 FS 是用户文件，里面没有 root.html。
 //
 // 调用约定同 SPAHandler：须由 UI 属主包直接调用（debug 模式按调用方目录磁盘直读
 // ui/，CurrentDir(1) 取的是本函数的调用方）。壳内容在配置构建时一次性读入（与
@@ -154,31 +155,28 @@ func spaHandler(router vigo.Router, uiFS embed.FS, current string, args ...strin
 	debug := os.Getenv("debug")
 	var lfs fs.FS
 	var err error
-	var fileHandler func(*vigo.X)
+	var fileHandler http.Handler
 	// embed 构建才发版本号；debug 磁盘直读、实时编辑，不发。
 	var version string
 	if debug != "" && current != "" {
-		// debug：磁盘直读，mtime 真实，默认 etag（size+mtime）即可——
+		// debug：磁盘直读（os.DirFS），mtime 真实，默认 etag（size+mtime）即可——
 		// 且文件实时编辑，内容哈希表反而会冻住 etag。no-store：改完刷新即见
 		// （handler 默认 max-age=600，会让 JS/JSON 吃十分钟旧缓存）。
-		lfs, err = ufs.NewLocalFS(path.Join(current, "ui"))
-		if err != nil {
-			panic(err)
-		}
-		fileHandler = ufs.NewHandler(&lfs, ufs.WithSpa("root.html", nil, func() map[string]any {
+		lfs = os.DirFS(path.Join(current, "ui"))
+		fileHandler = static.NewHandler(lfs, static.WithSPA("root.html", nil, func() map[string]any {
 			return map[string]any{"scoped": router.String()}
-		}), ufs.WithCacheControl("no-store"))
+		}), static.WithCacheControl("no-store"))
 	} else {
-		lfs, err = ufs.NewEmbedFS(uiFS, "ui")
+		lfs, err = fs.Sub(uiFS, "ui")
 		if err != nil {
 			panic(err)
 		}
 		// embed：mtime 恒为零 → 内容哈希 etag（embedETags 注释见函数头）。
 		etags := embedETags(lfs)
 		version = manifestVersion(etags)
-		fileHandler = ufs.NewHandler(&lfs, ufs.WithSpa("root.html", nil, func() map[string]any {
+		fileHandler = static.NewHandler(lfs, static.WithSPA("root.html", nil, func() map[string]any {
 			return map[string]any{"scoped": router.String()}
-		}), ufs.WithETagCache(etags))
+		}), static.WithETagCache(etags))
 	}
 	renderEnv := func(x *vigo.X) {
 		x.Header().Set("vhtml-scoped", router.String())
@@ -191,9 +189,10 @@ func spaHandler(router vigo.Router, uiFS embed.FS, current string, args ...strin
 		}
 	}
 	// 路由链上的多个 handler 本就是顺序调用，包成单闭包等价（renderEnv 写响应头，
-	// fileHandler 写体）。
+	// fileHandler 写体）。静态 handler 看到的是相对 router 挂载点的路径。
+	serve := vigo.MountHandler(router, fileHandler)
 	return func(x *vigo.X) {
 		renderEnv(x)
-		fileHandler(x)
+		serve(x)
 	}
 }

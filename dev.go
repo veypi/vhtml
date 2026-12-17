@@ -14,7 +14,7 @@ import (
 	"path"
 
 	"github.com/veypi/vigo"
-	"github.com/veypi/vigo/contrib/ufs"
+	"github.com/veypi/vigo/static"
 	"github.com/veypi/vigo/utils"
 )
 
@@ -28,7 +28,7 @@ func FrameworkRouter(srcMode bool) vigo.Router {
 	r := vigo.NewRouter()
 	r.Get("vhtml.min.js", MinJSHandler(srcMode))
 	fsys := frameworkFS(srcMode, utils.CurrentDir(0))
-	r.Get("/{path:*}", ufs.NewHandler(&fsys, ufs.WithCacheControl("no-cache")))
+	r.Get("/{path:*}", vigo.MountHandler(r, static.NewHandler(fsys, static.WithCacheControl("no-cache"))))
 	return r
 }
 
@@ -36,9 +36,7 @@ func resourceFS(embedded embed.FS, dir, current string) fs.FS {
 	if current != "" {
 		local := path.Join(current, dir)
 		if st, err := os.Stat(local); err == nil && st.IsDir() {
-			if lfs, err := ufs.NewLocalFS(local); err == nil {
-				return lfs
-			}
+			return os.DirFS(local)
 		}
 	}
 	fsys, err := fs.Sub(embedded, dir)
@@ -54,7 +52,7 @@ func frameworkFS(srcMode bool, current string) fs.FS {
 	}
 	// Built vendor entries must precede the npm-facing source wrappers. Keep
 	// framework modules live from src, while browsers only see relative imports.
-	return ufs.NewMultiFS(resourceFS(distfs, "dist", current), resourceFS(srcfs, "src", current))
+	return static.NewMultiFS(resourceFS(distfs, "dist", current), resourceFS(srcfs, "src", current))
 }
 
 // MinJSHandler 输出框架入口 JS（srcMode 语义同 FrameworkRouter）。
