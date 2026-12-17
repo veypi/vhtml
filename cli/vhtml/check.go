@@ -83,7 +83,7 @@ func collectHTML(root string, out *[]string) {
 }
 
 // runCheck 模板静态检查：Go 收集文件 + 探测 node/编译核，检查语义在 node 检查器内
-//（复用任务 0 剥离的纯编译核，保证检查语义 = 运行时语义）。
+// （复用任务 0 剥离的纯编译核，保证检查语义 = 运行时语义）。
 // 退出码透传：0 = 无发现；1 = 有发现；2 = 工具故障（node/编译核缺失）。
 func runCheck(cmd *flags.Flags, opts *checkOpts) error {
 	node, err := exec.LookPath("node")
