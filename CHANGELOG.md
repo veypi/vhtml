@@ -1,5 +1,9 @@
 # 更新日志
 
+## [Unreleased]
+
+- **CLI 版本号与 package.json 对齐**：`cli/vhtml/main.go` 的 version 此前停在 v0.10.1（package.json 已是 0.14.0），改为 v0.14.0。
+
 ## [0.14.0] - 2026-12-17
 
 - **依赖 vigo v0.9.0（破坏性）**：`go.mod` 从 vigo v0.7.4 升到 v0.9.0。vigo v0.9.0 删除了 `contrib/ufs`，仍在自己代码里 import `vigo/contrib/ufs` 的下游会被 MVS 一起抬到 v0.9.0 并编译失败，需先迁到 `vfs` / `vigo/static`。vhtml 自身的导出签名（`SpaConfig` 等）未变。
