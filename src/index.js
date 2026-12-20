@@ -172,7 +172,9 @@ class VHTML {
     const style = document.createElement('style')
     style.innerHTML = `
       [vref] { display: block; }
-      [vparsing] { display: none; -webkit-text-fill-color: transparent; }
+      /* !important：组件 scoped 的 body 规则（[vref="…"]{display:block/contents}）与 [vparsing]
+         同特异性且插入在后，会覆盖 display:none 露出未解析模板，解析期必须无条件隐藏 */
+      [vparsing] { display: none !important; -webkit-text-fill-color: transparent; }
       vslot, vrouter { display: block; }
       vrouter { height: 100%; width: 100%; overflow: auto; }
     `
