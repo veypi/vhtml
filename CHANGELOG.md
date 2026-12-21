@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- **资源缓存策略收紧（不依赖 query 做长缓存）**：普通路径（包括带 `?__v=` 的模块 URL）改为 `Cache-Control: no-cache` + ETag 重验证；只有文件名自带内容哈希的构建产物（如 `index-XXXXXXXX.js`）按路径给 `public, max-age=31536000, immutable`；SPA 壳（含目录请求回退到壳）独立 `no-cache`；304 响应同样携带 `Cache-Control` 与 `ETag`。`vhtml.Router`、`WrapUI` 与 CLI `FrameworkRouter` 注册 GET 对应的 HEAD 路由，`vhtml.min.js` 的 HEAD 返回 Content-Length 且无 body，HEAD 与 GET 的缓存/验证头一致。依赖 vigo `static.WithCacheControlFunc` / `WithSPACacheControl`。
+
+- **启动/导航 timeline 与页面模板并行准备**：`src/timeline.js` 记录有界时间点（上限 512 条，覆盖 mount、module/env、模板请求、route commit），经 `window.__vhtml_dev.timeline` / `mark` 暴露，不保存业务对象；路由挂载时页面模板 `fetchUI` 与 layout 构建并行，setup 顺序与 error_redirect / 错误页语义不变。新增 `test/timeline.test.js` 与路由回归。
+
+- **官方组件站点与导航**：新增 `/components` 官方组件介绍页与 `/c/:name` 示例路由；默认布局导航抽为 `<layout-header>` 组件，各介绍页移除自带 page-header。
+
+- **合并 vhtml-ui，统一 `/v` 资源入口**：官方组件、示例、介绍页、组件测试与 Go `jsonform` 全部迁入本仓；`ui/` 根级提供组件，`ui/page/` 提供 vhtml 与官方组件介绍。运行时、组件、文档共用 `vhtml.Router` 的内容版本、ETag 与静态服务，宿主统一挂载 `/v`，入口为 `/v/vhtml.min.js`，组件仍按 `<v-xxx>` 懒加载且不进入运行时 bundle。CLI 与 scaffold 同步使用 `/v`。新版本许可证统一为 Apache-2.0，npm 发布面包含 `ui/`。
+
+- **可选 manifest 依赖预载**：模块以静态 `manifest.json`（schema 1）opt-in，embed 启动时扫描 JS 与 HTML setup 的静态 import，在同一 URL 返回依赖提示；客户端并行获取 manifest 与原有 env 探测，对普通模块的 env/routes/模板 setup 图做去重、限额的 `modulepreload`，不提前执行或改变生命周期。缺失、超时、坏数据均回退原加载树；unsafe 不走宿主 DOM 预载。新增 Go/JS 回归、50 模块可控 RTT benchmark 与真实 UI 扫描 benchmark。
+
 - **CLI 版本号与 package.json 对齐**：`cli/vhtml/main.go` 的 version 此前停在 v0.10.1（package.json 已是 0.14.0），改为 v0.14.0。
 
 ## [0.14.0] - 2026-12-17

@@ -75,6 +75,9 @@ npm run build
 | `perfStats.vforNoops` / `vforReconciles` / `vforRowsCreated` / `vforRowsMoved` / `vforRowsDisposed` | 列表快路径、调和及行变动次数；相同列表重交应不创建、移动或销毁行，前插只创建新增行 |
 | `perfStats.pendingFrames` / `pendingTimeouts` / `pendingIntervals` | scope 当前托管任务数；完成或销毁后应回到基线，不统计绕过 `$scope` 注册的原生任务 |
 | `perfStats.textWrites` / `classWrites` / `styleWrites` | 实际渲染写入次数；输出未变时不增加。CSS 解析器的临时声明不计入 |
+| `timeline` | 有界启动/导航时间点（最多 512 条），记录 `name`、`at` 及必要的字符串元数据。覆盖 mount、module/env、模板请求与 route commit；`template-fetch-end` 表示响应头返回或传输结束，不包含后续 env/正文解析。`mark(name, detail)` 是内部记录入口，业务代码不要依赖它 |
+
+`timeline` 不保存业务响应对象，也不把持续的导航点无限写入 Performance API。宿主在框架加载前记录的少量引导点可单独使用 `performance.mark`。
 
 `perfStats` 还包含代理创建/缓存命中、DOM 移除兜底队列及模板注释/空白移除统计。R0–R3 的验证结果见 [实施报告](./performance-refactor-results.md)。
 

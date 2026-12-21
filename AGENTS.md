@@ -14,6 +14,13 @@
   6. 切回 `dev` 继续开发
 - `main` 与 `dev` 禁止 force push、禁止删除；已发布的 tag 不重写。
 
+## 官方组件
+
+- `ui/` 根目录是官方组件库；组件文件名不带 `v-` 前缀，消费方通过 `/v` alias 使用 `<v-xxx>`。
+- `ui/page/` 是 vhtml 与官方组件的内置介绍页，`ui/examples/` 是组件示例，`ui/README.md` 维护组件 Props / Events / Slots。
+- 修改组件时同步更新对应示例、组件文档与 `ui/langs.json`；翻译只走 `vhtml i18n add/scan` 管道。
+- 组件保持纯静态 HTML/JS，不侵入 `src/` 运行时，也不把组件打进 `vhtml.min.js`。
+
 ## 构建产物
 
 `dist/` 是已跟踪的构建产物：改 `src/` 后必须重新构建并一并提交（`npm run build`），

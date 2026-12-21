@@ -50,12 +50,24 @@
 - 接收过的 Beacon 可在模块销毁后完成，只保留发送数据，不保留执行环境。
 - 第三方库从模块内加载，在模块 window 中共享；不能直接使用 CDN 或 `@` 访问全局库。
 
+## 可选 manifest 依赖预载
+
+模块 UI 根放置 `{ "schema": 1 }` 即启用 `GET {moduleRoot}/manifest.json`。embed 构建启动时从实际 `.js/.mjs` 与 HTML `<script setup>` 的静态 import 生成 `deps`；动态 `import()`、裸包、外链、`@/` 与模块外路径不进入提示图。静态文件也可以手写 `deps` 补充提示，但不承担版本、权限或执行事实。
+
+- manifest 与现有 env 探测并行获取；404、超时、坏 JSON、未知 schema 都只回退原加载树，不阻塞正式初始化。
+- 客户端只在普通模块中预载 env/routes 的原生 ESM 图及模板 setup 图；unsafe 不使用宿主 DOM 预载。
+- 预载只插入去重且有数量上限的 `modulepreload`，不执行 env/setup，不改变 `v → vb`、Profile 或组件生命周期顺序。JS 直接 import 与传递依赖沿用各自的 `__v`/干净 URL 规则，避免另造模块身份。
+- `clear()` / `clearScoped()` 同步失效 manifest 与预载链接。`__vhtml_dev.manifest` 提供计数，`timeline` 记录 manifest 就绪与预载数量。
+- debug 磁盘模式只直出静态 manifest，不做启动期扫描；生产优化版与普通静态文件一样 `no-cache`，缺失裸 404 时不参与 SPA 回退。
+
+回归：`test/manifest.test.js`、`manifest_test.go`。可控 RTT 模型运行 `npm run bench:manifest -- --runs=7 --latency=25`；真实 UI 扫描运行 `VHTML_MANIFEST_BENCH_DIR=/path/to/ui go test -run '^$' -bench '^BenchmarkBuildModuleManifestDir$' -benchtime=10x .`。模型结果不代表浏览器 FCP/LCP，生产验收仍需测量网络排队、传输与首屏时间。
+
 ## 缓存键与版本
 
 资源地址有两个身份：逻辑身份（path + 应用自己的 query）与缓存键（附加框架参数）。两者分开，规则如下。
 
 - 后端 embed 挂载点按内容哈希派生版本号，通过 `vhtml-version` 响应头下发；debug 磁盘直读不发版本号，改发 `Cache-Control: no-store`（改完刷新即见）。
-- 前端从响应头学到版本号后，同模块的 GET 请求追加 `?__v=<version>`。内容在该版本内不变，浏览器与 CDN 可长缓存；源站只按 path 取当前文件，不按版本存多份。
+- 前端从响应头学到版本号后，同模块的 GET 请求追加 `?__v=<version>`。`__v` 仅用于模块 URL 身份与浏览器缓存键；CDN 可能忽略 query，所以普通路径（包括带 `?__v=` 的 URL）一律 `Cache-Control: no-cache` + ETag 重验证，只有文件名自带内容哈希的构建产物（如 `index-XXXXXXXX.js`）按路径给 `immutable`；SPA 壳响应（含目录请求回退到壳）独立 `no-cache`。304 响应同样携带 `Cache-Control` 与 `ETag`。源站只按 path 取当前文件，不按版本存多份。
 - 跨模块引用用目标模块的版本号：`ModuleContextManager.versionFor` 按最长前缀匹配已知模块。
 - 版本未知时（跨模块首次接触、debug）走引导请求：一次性 nonce `?__vn=` + `no-cache`，保证回源并从当前响应头学到版本号；版本号只能从响应头学，缓存里的旧响应学不到新版本。
 - 非 GET 的写入与信标请求不改 URL；`templateRef` 剔除 `__v` / `__vn`，保证组件 ref 与槽规则键跨版本稳定。
