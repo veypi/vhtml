@@ -19,6 +19,7 @@ import vcss from './vcss.js'
 import { withTimeout } from './utils.js'
 import { prepareStaticUrlAttrs } from './compiler-attrs.js'
 import { normalizeTemplate } from './template-normalize.js'
+import { markTimeline } from './timeline.js'
 
 const FETCH_TIMEOUT = 10000
 
@@ -272,6 +273,7 @@ export class TemplateLoader {
 
   async prepare(text, mod, url, assertCurrent) {
     assertCurrent?.()
+    this.moduleManager.preloadTemplate(mod, url)
     const render = moduleRecord(mod)?.execution.render
     if (render) text = await render.html(text)
     assertCurrent?.()
@@ -419,11 +421,19 @@ export class TemplateLoader {
     const address =
       versioned ||
       (withinModule(resources, fetchUrl) ? fetchUrl : bootstrapHref(fetchUrl))
-    const lease = await resources.open(address, {
-      headers: { 'X-No-Fallback': '1' },
-      cache: versioned ? 'default' : 'no-cache',
-      signal: AbortSignal.timeout(FETCH_TIMEOUT),
-    })
+    const detail = { template: new URL(fetchUrl).pathname }
+    markTimeline('vhtml:template-fetch-start', detail)
+    let lease
+    try {
+      lease = await resources.open(address, {
+        headers: { 'X-No-Fallback': '1' },
+        cache: versioned ? 'default' : 'no-cache',
+        signal: AbortSignal.timeout(FETCH_TIMEOUT),
+      })
+    } finally {
+      // End = response headers, before module initialization/body parsing.
+      markTimeline('vhtml:template-fetch-end', detail)
+    }
     try {
       assertCurrent()
       const response = lease.response

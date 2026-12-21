@@ -1,0 +1,238 @@
+<!doctype html>
+<html>
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="description" content="Popover Component">
+  <title>Popover</title>
+</head>
+<style>
+  body {
+    display: inline-block;
+  }
+
+  .v-popover {
+    position: relative;
+    display: inline-block;
+  }
+
+  .v-popover-panel {
+    position: absolute;
+    z-index: var(--v-z-dropdown);
+    min-width: 180px;
+    background: var(--v-bg-color);
+    border: 1px solid var(--v-border-color);
+    border-radius: var(--v-radius-md);
+    box-shadow: var(--v-shadow-lg);
+    color: var(--v-text-color);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--v-transition-fast), transform var(--v-transition-fast);
+  }
+
+  .v-popover-panel.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .v-popover-panel[popover] {
+    inset: auto;
+    margin: 0;
+    overflow: visible;
+  }
+
+  .v-popover-title {
+    padding: 10px 14px;
+    font-weight: var(--v-font-weight-bold);
+    border-bottom: 1px solid var(--v-border-color);
+  }
+
+  .v-popover-title:empty {
+    display: none;
+  }
+
+  .v-popover-body {
+    padding: 14px;
+    font-size: var(--v-font-size-sm);
+    line-height: 1.6;
+    color: var(--v-text-color-secondary);
+  }
+
+  /* 箭头 */
+  .v-popover-panel::after {
+    content: '';
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    background: var(--v-bg-color);
+    border: 1px solid var(--v-border-color);
+    transform: rotate(45deg);
+  }
+
+  /* top */
+  .v-popover-panel[data-placement='top'] {
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%) translateY(2px);
+  }
+
+  .v-popover-panel[data-placement='top'].is-visible {
+    transform: translateX(-50%) translateY(0);
+  }
+
+  .v-popover-panel[data-placement='top']::after {
+    bottom: -5px;
+    left: calc(50% - 4px);
+    border-top: none;
+    border-left: none;
+  }
+
+  /* bottom */
+  .v-popover-panel[data-placement='bottom'] {
+    top: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%) translateY(-2px);
+  }
+
+  .v-popover-panel[data-placement='bottom'].is-visible {
+    transform: translateX(-50%) translateY(0);
+  }
+
+  .v-popover-panel[data-placement='bottom']::after {
+    top: -5px;
+    left: calc(50% - 4px);
+    border-bottom: none;
+    border-right: none;
+  }
+
+  /* left */
+  .v-popover-panel[data-placement='left'] {
+    right: calc(100% + 8px);
+    top: 50%;
+    transform: translateY(-50%) translateX(2px);
+  }
+
+  .v-popover-panel[data-placement='left'].is-visible {
+    transform: translateY(-50%) translateX(0);
+  }
+
+  .v-popover-panel[data-placement='left']::after {
+    right: -5px;
+    top: calc(50% - 4px);
+    border-bottom: none;
+    border-left: none;
+  }
+
+  /* right */
+  .v-popover-panel[data-placement='right'] {
+    left: calc(100% + 8px);
+    top: 50%;
+    transform: translateY(-50%) translateX(-2px);
+  }
+
+  .v-popover-panel[data-placement='right'].is-visible {
+    transform: translateY(-50%) translateX(0);
+  }
+
+  .v-popover-panel[data-placement='right']::after {
+    left: -5px;
+    top: calc(50% - 4px);
+    border-top: none;
+    border-right: none;
+  }
+
+  @supports (anchor-name: --v-popover-anchor) {
+    .v-popover {
+      anchor-name: --v-popover-anchor;
+    }
+
+    .v-popover-panel[popover] {
+      position-anchor: --v-popover-anchor;
+      position-try-fallbacks: flip-block, flip-inline;
+    }
+
+    .v-popover-panel[popover][data-placement='top'] {
+      bottom: calc(anchor(top) + 8px);
+      left: anchor(center);
+    }
+
+    .v-popover-panel[popover][data-placement='bottom'] {
+      top: calc(anchor(bottom) + 8px);
+      left: anchor(center);
+    }
+
+    .v-popover-panel[popover][data-placement='left'] {
+      right: calc(anchor(left) + 8px);
+      top: anchor(center);
+    }
+
+    .v-popover-panel[popover][data-placement='right'] {
+      left: calc(anchor(right) + 8px);
+      top: anchor(center);
+    }
+  }
+
+  vslot {
+    display: contents;
+  }
+</style>
+
+<body>
+  <span class="v-popover" @mouseenter="onEnter" @mouseleave="onLeave" @click="onClick" @outerclick="handleOuter">
+    <vslot></vslot>
+    <div class="v-popover-panel" :class="{ 'is-visible': visible }" :data-placement="placement" @toggle="handleToggle">
+      <div class="v-popover-title">{{ title }}</div>
+      <div class="v-popover-body">
+        <vslot name="content">{{ content }}</vslot>
+      </div>
+    </div>
+  </span>
+</body>
+<script setup>
+  title = '';
+  content = '';
+  placement = 'top'; // top | bottom | left | right
+  trigger = 'click'; // click | hover
+
+  visible = false;
+  nativePopover = false;
+
+  setVisible = (value) => {
+    visible = value;
+    const panel = $node?.querySelector('.v-popover-panel');
+    if (!nativePopover || !panel) return;
+    if (value && !panel.matches(':popover-open')) panel.showPopover();
+    if (!value && panel.matches(':popover-open')) panel.hidePopover();
+  }
+
+  handleToggle = (event) => {
+    visible = event.newState === 'open';
+  }
+
+  onEnter = () => {
+    if (trigger === 'hover') setVisible(true);
+  }
+
+  onLeave = () => {
+    if (trigger === 'hover') setVisible(false);
+  }
+
+  onClick = () => {
+    if (trigger === 'click') setVisible(!visible);
+  }
+
+  handleOuter = () => {
+    if (!nativePopover && trigger === 'click') setVisible(false);
+  }
+</script>
+
+<script>
+  const panel = $node.querySelector('.v-popover-panel');
+  nativePopover =
+    typeof panel.showPopover === 'function' &&
+    typeof CSS !== 'undefined' &&
+    CSS.supports('anchor-name', '--v-popover-anchor');
+  if (nativePopover) panel.setAttribute('popover', 'auto');
+</script>
+
+</html>

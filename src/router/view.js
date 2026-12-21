@@ -15,6 +15,7 @@ import {
 import { isRouterNavigableHref } from '../url.js'
 import { debug as logDebug, warn as logWarn } from '../debug.js'
 import { reportError } from '../errors.js'
+import { markTimeline } from '../timeline.js'
 import { createGenToken } from '../lifecycle.js'
 import { templateLoader } from '../loader.js'
 import { postBackground } from '../scheduling.js'
@@ -441,7 +442,7 @@ export class RouterView {
     }
     // 兜底 = 路由表空间：导航发生在宿主的 vrouter 里，落点必须存在于宿主路由表，
     // 所以按注册路由用的 #routePathPrefix 解析，而不是发起方模块的挂载点。
-    // 用发起方 $mod.scoped 会让库组件（自己模块挂在别处，如 vhtml-ui 的 /v）
+    // 用发起方 $mod.scoped 会让库组件（自己模块挂在别处，如官方组件的 /v）
     // 在宿主页面里 push 相对路径时拼成 /v/xxx → 匹配不上 → catch-all 404。
     // 路由表尚未加载（挂载期先建 history）时退回 vrouter 自身模块挂载点，
     // 与 reloadRoutes 里 path_prefix 的默认值同源。
@@ -1103,7 +1104,7 @@ export class RouterView {
    * 重定向 / 守卫落点的导航选项。落点是写在路由表里的路径，属于路由表
    * 自身的空间，所以不能原样沿用发起方的 options：
    * - navigationPrefix：导航可能由别的模块里的组件发起（如宿主页面里的
-   *   vhtml-ui 侧栏），options.runtime 的 $mod.scoped 会把目标拼成
+   *   官方组件侧栏），options.runtime 的 $mod.scoped 会把目标拼成
    *   /<组件模块前缀>/<path>，落到 catch-all 变 404；改按注册路由用的
    *   #routePathPrefix 解析。
    * - preserveTargetPath：那是“URL 已提交、路径原样保留”的语义（挂载/popstate），
@@ -1227,6 +1228,11 @@ export class RouterView {
     let buildResult
     let layoutEntry = null
     let layoutReady = false
+    // 模板准备没有 setup/挂载副作用，与 layout 构建并行；Page.build 内部仍按
+    // layout → page 的顺序执行 setup，并保留 error_redirect / 错误页语义。
+    const pagePrepared = templateLoader.fetchUI(page.htmlPath, this.runtime)
+    // layout 失败时不再 await pagePrepared，但模板 Promise 仍可能随后 reject。
+    pagePrepared.catch(() => {})
     try {
       layoutEntry = await this.#ensureLayoutEntry(
         to.layout,
@@ -1238,7 +1244,7 @@ export class RouterView {
         page.destroy()
         return null
       }
-      buildResult = await page.build(this.runtime, layoutEntry)
+      buildResult = await page.build(this.runtime, layoutEntry, pagePrepared)
     } catch (error) {
       this.#warn('mount page failed', {
         matched: matchedRouteDebugInfo(matchedRoute),
@@ -1343,6 +1349,7 @@ export class RouterView {
     this.#setRouteTitle(matchedRoute) // 路由注册名优先于页面 <title>（page.activate 已回写页面源）
     this.#trimPageCache()
     this.activePage = page
+    markTimeline('vhtml:route-commit')
     // 非缓存旧页：原来靠下一次 attach 的 innerHTML 清空 + 观察器兜底销毁；
     // 停车场模式下旧页 DOM 留在宿主里，必须确定性销毁，否则隐藏页泄漏。
     if (oldPage && oldPage !== page && !oldPage.cacheKey) {
@@ -1652,6 +1659,13 @@ export class RouterView {
         moduleRecord(this.runtime)?.execution ||
         new NativeExecutor(resourcesFor(this.runtime))
       const context = { $mod: this.runtime?.$mod || null, router: this }
+      if (!isInlineRoutes) {
+        templateLoader.moduleManager.manifests.prepare(
+          resourcesFor(this.runtime),
+          routesUrl,
+          'routes'
+        )
+      }
       const routeModule = await execution.routes(source, context)
       this.#debug('routes loaded', {
         routesUrl,

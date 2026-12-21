@@ -28,6 +28,11 @@ const TEMPLATES = {
   '/pg/x.html': page('pg-x', `window.__c.x = (window.__c.x || 0) + 1`),
   '/pg/y.html': page('pg-y', `window.__c.y = (window.__c.y || 0) + 1`),
   '/pg/z.html': page('pg-z', `window.__c.z = (window.__c.z || 0) + 1`),
+  '/pg/parallel.html': page('pg-parallel', `window.__c.parallelPage = (window.__c.parallelPage || 0) + 1`),
+  '/layout/parallel.html': `<!DOCTYPE html><html><head><title>Parallel</title></head><body><div class="lay"><div data-vrouter-outlet></div></div></body>
+<script setup>
+window.__c.parallelLayout = (window.__c.parallelLayout || 0) + 1
+</script></html>`,
   '/layout/default.html': `<!DOCTYPE html><html><head><title>L</title></head><body><div class="lay"><span class="lay-t">L1</span><div data-vrouter-outlet></div></div></body>
 <script setup>
 window.__c.lay1 = (window.__c.lay1 || 0) + 1
@@ -38,10 +43,13 @@ const realFetch = globalThis.fetch
 const stubFetch = async (url) => {
   const u = new URL(String(url), 'http://localhost').pathname
   if (window.__fetchLog) window.__fetchLog.push(u)
-  if (u === '/pg/slow.html') {
-    await new Promise((r) => setTimeout(r, 80))   // 慢页面：导航竞态窗口
+  window.__fetchSignal?.(u)
+  if (u === '/pg/slow.html' || u === '/pg/blocked-slow.html') {
+    if (window.__fetchGates?.has(u)) await window.__fetchGates.get(u)
+    else await new Promise((r) => setTimeout(r, 80))   // 慢页面：导航竞态窗口
     return { ok: true, status: 200, headers: fakeHeaders, text: async () => page('pg-slow') }
   }
+  if (window.__fetchGates?.has(u)) await window.__fetchGates.get(u)
   for (const [key, html] of Object.entries(TEMPLATES)) {
     if (u.endsWith(key)) return { ok: true, status: 200, headers: fakeHeaders, text: async () => html }
   }
@@ -99,6 +107,61 @@ test('route prefetch warms page and layout templates without running setup', asy
   assert.equal(window.__c.lay1, 1)
   window.__fetchLog = null
   app.destroy()
+})
+
+test('initial navigation prepares page and layout concurrently without changing setup order', { timeout: 2000 }, async () => {
+  let releaseLayout
+  let releasePage
+  let markLayoutStarted
+  let markPageStarted
+  const layoutStarted = new Promise((resolve) => { markLayoutStarted = resolve })
+  const pageStarted = new Promise((resolve) => { markPageStarted = resolve })
+  const layoutGate = new Promise((resolve) => { releaseLayout = resolve })
+  const pageGate = new Promise((resolve) => { releasePage = resolve })
+  window.__c = {}
+  window.__fetchLog = []
+  window.__fetchSignal = (u) => {
+    if (u === '/layout/parallel.html') markLayoutStarted()
+    if (u === '/pg/parallel.html') markPageStarted()
+  }
+  window.__fetchGates = new Map([
+    ['/layout/parallel.html', layoutGate],
+    ['/pg/parallel.html', pageGate],
+  ])
+  const host = document.createElement('div')
+  const vr = document.createElement('vrouter')
+  vr.setAttribute('history', 'memory')
+  vr.setAttribute('initial', '/x')
+  host.appendChild(vr)
+  setRouterRoutesSource(vr, {
+    routes: [{ path: '/x', component: '/pg/parallel', layout: 'parallel' }],
+  })
+  document.body.appendChild(host)
+  const app = new VHTML({ target: host, data: {} })
+  try {
+    await Promise.all([layoutStarted, pageStarted])
+    assert.ok(window.__fetchLog.includes('/layout/parallel.html'), 'layout load starts')
+    assert.ok(window.__fetchLog.includes('/pg/parallel.html'), 'page load starts before layout completes')
+
+    releasePage()
+    await flush()
+    assert.equal(window.__c.parallelLayout, undefined, 'layout is still waiting for its template')
+    assert.equal(window.__c.parallelPage, undefined, 'ready page setup still waits for layout')
+
+    releaseLayout()
+    await app.ready
+    await flush()
+    assert.equal(window.__c.parallelLayout, 1)
+    assert.equal(window.__c.parallelPage, 1)
+    assert.ok(host.querySelector('.lay .pg-parallel'))
+  } finally {
+    releaseLayout()
+    releasePage()
+    window.__fetchGates = null
+    window.__fetchSignal = null
+    window.__fetchLog = null
+    app.destroy()
+  }
 })
 
 test('vrouter transition=fade wraps commit and reduced motion bypasses it', async () => {
@@ -477,21 +540,39 @@ test('superseded slow navigation does not leak staged params', async () => {
   app.destroy()
 })
 
-test('superseded then blocked: rolls back to last commit, not staged middle state', async () => {
-  // p1（慢）先进 staging 写入中间态；p2 随后进入被 beforeEnter 阻断，
-  // 回滚目标必须是最近 commit（/a），而不是 p1 残留的 staging 中间态。
-  const { app, view } = await createRouter('/a', PARAM_ROUTES)
-  await flush()
-  view.beforeEnter = guardAfterFirst()
-  const p1 = view.push('/slow/abc')
-  await new Promise((r) => setTimeout(r, 20))
-  await view.push('/a/xyz')  // p2：beforeEnter 第二次调用返回 false → 阻断
-  await p1.catch(() => {})
-  await flush(200)
-  assert.equal(view.current.fullPath, '/a', 'blocked p2 rolls back to last committed /a')
-  assert.equal(view.current.params.uid, undefined, 'no staged uid leaked')
-  assert.equal(view.current.params.agent_id, undefined, 'no staged agent_id leaked')
-  app.destroy()
+test('superseded then blocked: rolls back to last commit, not staged middle state', { timeout: 2000 }, async () => {
+  // p1 确定仍在途时，p2 进入并被 beforeEnter 阻断；回滚目标必须是最近
+  // commit（/a），而不是 p1 残留的 staging 中间态，不依赖墙钟延时。
+  const routes = PARAM_ROUTES.map((route) =>
+    route.path === '/slow/:uid' ? { ...route, component: '/pg/blocked-slow' } : route
+  )
+  const { app, view } = await createRouter('/a', routes)
+  let releaseSlow
+  let markSlowStarted
+  const slowGate = new Promise((resolve) => { releaseSlow = resolve })
+  const slowStarted = new Promise((resolve) => { markSlowStarted = resolve })
+  window.__fetchGates = new Map([['/pg/blocked-slow.html', slowGate]])
+  window.__fetchSignal = (u) => {
+    if (u === '/pg/blocked-slow.html') markSlowStarted()
+  }
+  try {
+    await flush()
+    view.beforeEnter = guardAfterFirst()
+    const p1 = view.push('/slow/abc')
+    await slowStarted
+    await view.push('/a/xyz')  // p2：beforeEnter 第二次调用返回 false → 阻断
+    releaseSlow()
+    await p1.catch(() => {})
+    await flush()
+    assert.equal(view.current.fullPath, '/a', 'blocked p2 rolls back to last committed /a')
+    assert.equal(view.current.params.uid, undefined, 'no staged uid leaked')
+    assert.equal(view.current.params.agent_id, undefined, 'no staged agent_id leaked')
+  } finally {
+    releaseSlow()
+    window.__fetchGates = null
+    window.__fetchSignal = null
+    app.destroy()
+  }
 })
 
 // ---- v0.10.2 回归：页面自身 URL 同步 watcher 与在途导航 ----
@@ -697,7 +778,7 @@ test('vrouter title: onTitleChange 订阅随导航触发', async () => {
 // 优先级：$router.prefix（vrouter[prefix] 实例声明）> 发起方 $mod.router_prefix（模块声明，
 // 唯一的动态前缀通道，如 agent UI /agents/{id} → /a/{id}）> 路由表空间（#routePathPrefix：
 // routes.js path_prefix，默认 = vrouter 所属模块挂载点）。
-// 回归重点：兜底必须是路由表空间而不是发起方模块挂载点——库组件（vhtml-ui 挂在 /v）
+// 回归重点：兜底必须是路由表空间而不是发起方模块挂载点——库组件（官方组件挂在 /v）
 // 在宿主页面（vbase 挂在根）里 push 相对路径时，按发起方拼前缀会得到 /v/xxx → catch-all 404。
 const libRuntime = (extra = {}) => ({ $mod: { scoped: '/v', ...extra } })
 

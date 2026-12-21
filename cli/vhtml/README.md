@@ -29,7 +29,7 @@ vhtml serve -p 8080 --open
 
 - 静态服务 `./ui` 目录（直读磁盘，改动即生效）
 - 浏览器 HTML 请求 miss 时回退渲染 `ui/root.html`（SPA，`{{.scoped}}` = `""`）
-- `/vhtml/vhtml.min.js` 提供框架运行时（内嵌于二进制）；`--src` 切换为 src 模块直读（vhtml 框架自身调试用）
+- `/v/vhtml.min.js` 提供框架运行时，`/v/*.html` 提供官方组件，`/v/` 提供内置介绍站；`--src` 切换为 src 模块直读（vhtml 框架自身调试用）
 - 框架 npm 依赖通过 `dist/vendor/` 预打包，源码模式也无需配置 import map。修改依赖或 `src/vendor/` 后，在 vhtml 仓库运行 `npm run build`；普通框架源码仍可直接刷新调试。
 - 文件变更经 SSE 推送 reload，脚本自动注入 root.html，对用户文件零侵入
 
@@ -80,7 +80,8 @@ vhtml init [dir]     # 生成 vhtml.config.json + ui/ 骨架，已存在的文�
 my-app/
   vhtml.config.json
   ui/
-    root.html        # 入口 HTML（引用 /vhtml/vhtml.min.js）
+    root.html        # 入口 HTML（引用 /v/vhtml.min.js）
+    env.js           # 注册 /v 组件别名并装载官方组件服务
     routes.js        # 路由表
     langs.json       # 翻译文件
     page/

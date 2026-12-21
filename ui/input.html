@@ -1,0 +1,241 @@
+<!doctype html>
+<html>
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="description" content="Unified Input Component (Facade)">
+  <title>Input</title>
+</head>
+<style>
+  body {
+    display: block;
+    width: 100%;
+    margin: 0;
+  }
+
+  .v-input-container {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 12px;
+    width: 100%;
+  }
+
+  .v-label {
+    font-size: var(--v-font-size-sm);
+    color: var(--v-text-color);
+    font-weight: var(--v-font-weight-medium);
+    min-width: 88px;
+    flex-shrink: 0;
+    padding-top: 7px;
+    line-height: 1.5;
+  }
+
+  .v-label.is-required::after {
+    content: "*";
+    color: var(--v-color-danger);
+    margin-left: 4px;
+  }
+
+  .v-input-content {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    gap: 4px;
+  }
+
+  .v-input__inner:-webkit-autofill,
+  .v-input__inner:-webkit-autofill:hover,
+  .v-input__inner:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--v-text-color);
+    -webkit-box-shadow: 0 0 0 1000px var(--v-bg-color) inset;
+    caret-color: var(--v-text-color);
+  }
+
+  .v-input__inner:autofill {
+    background-color: var(--v-bg-color);
+    color: var(--v-text-color);
+  }
+
+  .v-input__password-toggle {
+    width: 18px;
+    height: 18px;
+    margin-right: 12px;
+    flex: none;
+    color: var(--v-text-color-secondary);
+    cursor: pointer;
+    outline: none;
+  }
+
+  .v-input__password-toggle:hover {
+    color: var(--v-text-color);
+  }
+
+  .v-input__password-toggle:focus-visible {
+    border-radius: 2px;
+    outline: 2px solid var(--v-color-primary);
+    outline-offset: 2px;
+  }
+
+  .v-input__password-toggle[aria-disabled="true"] {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+</style>
+
+<body>
+  <div class="v-input-container">
+    <label v-if="label" class="v-label" :class="{ 'is-required': required }">{{ label }}</label>
+
+    <div class="v-input-content">
+      <!-- Basic Input Types -->
+      <div v-if="isBasic()" class="v-input-wrapper" :class="wrapperClass">
+        <input class="v-input__inner" :type="inputType()" :value="value"
+          :placeholder="placeholder" :disabled="disabled" :required='required' :readonly="readonly" :name="name"
+          :autocomplete="opts?.autocomplete"
+          :step="type === 'number' ? (opts?.step !== undefined ? opts?.step : 'any') : opts?.step"
+          @input="handleInput" @blur="handleBlur" @focus="handleFocus" />
+        <svg v-if="type === 'password'" class="v-input__password-toggle" role="button"
+          viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+          :tabindex="disabled || readonly ? -1 : 0" :aria-disabled="disabled || readonly"
+          :aria-label="passwordVisible ? $t('input.password_hide') : $t('input.password_show')"
+          :title="passwordVisible ? $t('input.password_hide') : $t('input.password_show')"
+          @click="togglePasswordVisibility" @keydown="togglePasswordKey($event)">
+          <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" />
+          <circle cx="12" cy="12" r="3" />
+          <path v-if="passwordVisible" d="M4 20 20 4" />
+        </svg>
+      </div>
+      <div v-else-if='type==="textarea"' class="v-input-wrapper" :class="wrapperClass">
+        <textarea class="v-input__inner" :value="value" :placeholder="placeholder" :disabled="disabled"
+          :required='required' :readonly="readonly" :name="name" :autocomplete="opts?.autocomplete" @input="handleInput" @blur="handleBlur" @focus="handleFocus"
+          :rows="opts?.rows || 3" style="resize: vertical; field-sizing: content;"></textarea>
+      </div>
+
+      <!-- Delegated Controls -->
+      <div v-else-if='type==="select"' vsrc="/input/select.html" ref="ctrl" v:value="value"
+        :placeholder="placeholder" :disabled="disabled" :required="required" :validate="validate" :opts="opts"
+        :name="name" @update="forwardChange"></div>
+      <div v-else-if='type==="checkbox"' vsrc="/input/checkbox.html" ref="ctrl" v:value="value"
+        :placeholder="placeholder" :disabled="disabled" :required="required" :validate="validate" :opts="opts"
+        :name="name" @update="forwardChange"></div>
+      <div v-else-if='type==="radio"' vsrc="/input/radio.html" ref="ctrl" v:value="value" :disabled="disabled"
+        :required="required" :validate="validate" :opts="opts" :name="name" @update="forwardChange"></div>
+      <div v-else-if='type==="switch"' vsrc="/input/switch.html" ref="ctrl" v:value="value"
+        :placeholder="placeholder" :disabled="disabled" :required="required" :validate="validate" :opts="opts"
+        :name="name" @update="forwardChange"></div>
+      <div v-else-if='type==="slider"' vsrc="/input/slider.html" ref="ctrl" v:value="value" :disabled="disabled"
+        :required="required" :validate="validate" :opts="opts" :name="name" @update="forwardChange"></div>
+      <div v-else-if='type==="range"' vsrc="/input/range.html" ref="ctrl" v:value="value" :disabled="disabled"
+        :required="required" :validate="validate" :opts="opts" :name="name" @update="forwardChange"></div>
+      <div v-else-if='type==="file"' vsrc="/input/upload.html" ref="ctrl" vslot-inherit v:value="value"
+        :placeholder="placeholder" :disabled="disabled" :required="required" :validate="validate" :opts="opts"
+        :name="name" :noborder="noborder" @update="forwardChange"></div>
+
+      <div v-else>
+        Not supported input type {{ type }}
+      </div>
+
+      <div v-if="errorMsg" class="v-error-msg">{{ errorMsg }}</div>
+    </div>
+  </div>
+</body>
+<script setup>
+  // Props
+  type = "text"; // text, password, number, email, search, tel, url, date, datetime, time, month, week, textarea,
+                 // select, checkbox, radio, switch, slider, range, file
+  value = "";
+  label = "";
+  name = "";
+  placeholder = "";
+  disabled = false;
+  readonly = false;
+  required = false;
+  noborder = false;
+
+  // validation: regex or function(val) -> true/string
+  validate = null;
+
+  // opts: extra options for different input types
+  opts = {};
+
+  // Internal state
+  errorMsg = "";
+  isFocused = false;
+  passwordVisible = false;
+
+  inputType = () => {
+    if (type === 'datetime') return 'datetime-local';
+    if (type === 'password' && passwordVisible) return 'text';
+    return type;
+  }
+
+  togglePasswordVisibility = () => {
+    if (disabled || readonly) return;
+    passwordVisible = !passwordVisible;
+  }
+
+  togglePasswordKey = (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    togglePasswordVisibility();
+  }
+
+  basicTypes = ['text', 'password', 'number', 'email', 'search', 'tel', 'url', 'date', 'datetime-local', 'time', 'month', 'week', 'datetime'];
+  isBasic = () => basicTypes.includes(type);
+
+  delegatedTypes = ['select', 'checkbox', 'radio', 'switch', 'slider', 'range', 'file'];
+  isDelegated = () => delegatedTypes.includes(type);
+
+  wrapperClass = () => {
+    let cls = [];
+    if (disabled) cls.push("is-disabled");
+    if (errorMsg) cls.push("is-error");
+    if (noborder) cls.push("is-no-border");
+    return cls.join(" ");
+  }
+
+  runCheck = (target) => {
+    const r = $mod.checkValue({
+      val: value,
+      required,
+      type,
+      validate,
+      opts,
+      nativeTarget: target,
+      $t
+    });
+    errorMsg = r.msg;
+    return r;
+  }
+
+  // 供 form 聚合校验调用
+  validateField = () => {
+    if (isDelegated()) {
+      return $refs.ctrl.$data.validateField();
+    }
+    return runCheck($node.querySelector('input, textarea'));
+  }
+
+  handleInput = (e) => {
+    value = e.target.value;
+    runCheck(e.target);
+    $emit('update', value);
+  }
+
+  handleBlur = (e) => {
+    isFocused = false;
+    runCheck(e.target);
+    $emit("v-blur", e);
+  }
+
+  handleFocus = (e) => {
+    isFocused = true;
+    $emit("v-focus", e);
+  }
+
+  forwardChange = (v) => $emit('update', v);
+</script>
+
+</html>

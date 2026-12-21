@@ -14,24 +14,6 @@
     background: var(--bg-color);
   }
 
-  .docs-header {
-    text-align: center;
-    padding: var(--space-12) 0;
-    border-bottom: 1px solid var(--border-color);
-    background: var(--bg-color-secondary);
-  }
-
-  .docs-header h1 {
-    font-size: var(--text-2xl);
-    font-weight: var(--font-weight-bold);
-    margin-bottom: var(--space-2);
-  }
-
-  .docs-header p {
-    color: var(--text-color-tertiary);
-    font-size: var(--text-lg);
-  }
-
   .docs-layout {
     display: grid;
     grid-template-columns: 260px 1fr;
@@ -219,12 +201,6 @@
 </style>
 
 <body>
-  <!-- 页头 -->
-  <header class="docs-header">
-    <h1>{{ $t('docs.heading') }}</h1>
-    <p>{{ $t('docs.subtitle') }}</p>
-  </header>
-
   <div class="docs-layout">
     <!-- 侧边栏 -->
     <aside class="sidebar">
@@ -313,7 +289,7 @@
         <pre><code>npm install @veypi/vhtml</code></pre>
         <h2>{{ $t('docs.content.install.cdn') }}</h2>
         <p>{{ $t('docs.content.install.cdnDesc') }}</p>
-        <pre><code>&lt;script type="module" src="https://ivec.ai/vhtml/vhtml.min.js"&gt;&lt;/script&gt;</code></pre>
+        <pre><code>&lt;script type="module" src="https://ivec.ai/v/vhtml.min.js"&gt;&lt;/script&gt;</code></pre>
       </div>
 
       <!-- 项目结构 -->

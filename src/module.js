@@ -19,9 +19,11 @@ import {
   bootstrapHref,
 } from './resource.js'
 export { normalizeScoped, getModulePath } from './resource.js'
-import { registerModule } from './execution/context.js'
+import { moduleRecord, registerModule } from './execution/context.js'
 import { NativeExecutor } from './execution/native.js'
 import { templateRef } from './url.js'
+import { markTimeline } from './timeline.js'
+import { ModuleManifests } from './manifest.js'
 
 // ---- define 登记表（__vhtml_dev.defines） ----
 
@@ -238,6 +240,7 @@ export class ModuleContextManager {
   constructor() {
     this.modMap = new Map()
     this.moduleMetadata = new Map()
+    this.manifests = new ModuleManifests()
     // 版本号待刷新集合：失效（clear / clearScoped）后的模块重建时必须重新探测
     // 版本号；策略记录（scoped / unsafe）不动，仍以首次为准。
     this._staleVersions = new Set()
@@ -293,6 +296,7 @@ export class ModuleContextManager {
   clear() {
     const entries = [...this.modMap.values()]
     this.modMap.clear()
+    this.manifests.clear()
     // 元数据里的策略记录保留（首次为准）；版本号标记为待刷新：重建时重新探测，
     // 否则会继续用旧版本号请求（CDN 里旧键的内容还在）。
     for (const key of this.moduleMetadata.keys()) this._staleVersions.add(key)
@@ -333,6 +337,12 @@ export class ModuleContextManager {
     // 同上：失效模块的版本号标记为待刷新，重建时重新探测当前版本。
     for (const key of this.moduleMetadata.keys())
       if (matches(address(key))) this._staleVersions.add(key)
+    this.manifests.clearScoped(prefix)
+  }
+
+  preloadTemplate(mod, source) {
+    const resources = moduleRecord(mod)?.resources
+    if (resources) this.manifests.prepare(resources, source, 'template')
   }
 
   /**
@@ -383,8 +393,12 @@ export class ModuleContextManager {
     this.modMap.set(scoped, entry)
     // Publish the record before any async work. Pending and ready modules have
     // the same identity, so invalidation only has one registry to remove from.
+    // Manifest and the existing env probe start together. A missing hint never
+    // adds a serial fallback request to the module initialization critical path.
+    this.manifests.load(scoped)
     entry.ready = Promise.resolve().then(async () => {
       try {
+        markTimeline('vhtml:module-start', { scoped })
         this.assertCurrent(entry)
         // 策略记录（scoped / unsafe）以首次为准，不随后续响应改写；版本号是
         // 缓存键事实：失效重建（clear / clearScoped）后必须重新探测，否则会继续
@@ -430,6 +444,9 @@ export class ModuleContextManager {
         if (meta.version) patch = { ...patch, version: meta.version }
         const resources = new ModuleResources(meta)
         entry.resources = resources
+        if (!meta.unsafe && envFound !== false) {
+          this.manifests.prepare(resources, 'env.js', 'env')
+        }
         if (meta.unsafe) {
           const { ModuleExecutor } = await import('./execution/module-executor.js')
           entry.execution = await ModuleExecutor.create(resources, patch)
@@ -447,13 +464,17 @@ export class ModuleContextManager {
         }
         this.assertCurrent(entry)
         registerModule(entry.mod, entry)
-        if (envFound !== false)
+        if (envFound !== false) {
+          markTimeline('vhtml:env-start', { scoped })
           await entry.execution.environment(
             entry.mod,
             this.environmentContext(entry, [...ancestors, scoped]),
             envFound
           )
+          markTimeline('vhtml:env-ready', { scoped })
+        }
         this.assertCurrent(entry)
+        markTimeline('vhtml:module-ready', { scoped })
       } catch (error) {
         if (this.modMap.get(scoped) === entry) this.modMap.delete(scoped)
         if (entry.execution?.retire) entry.execution.retire()

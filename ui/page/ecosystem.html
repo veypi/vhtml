@@ -13,24 +13,6 @@
     width: 100%;
   }
 
-  .page-header {
-    text-align: center;
-    padding: var(--space-12) 0;
-    border-bottom: 1px solid var(--border-color);
-    background: var(--bg-color-secondary);
-  }
-
-  .page-header h1 {
-    font-size: var(--text-2xl);
-    font-weight: var(--font-weight-bold);
-    margin-bottom: var(--space-2);
-  }
-
-  .page-header p {
-    color: var(--text-color-tertiary);
-    font-size: var(--text-lg);
-  }
-
   .section {
     padding: var(--space-10) 0;
   }
@@ -190,11 +172,6 @@
 </style>
 
 <body>
-  <header class="page-header">
-    <h1>{{ $t('ecosystem.heading') }}</h1>
-    <p>{{ $t('ecosystem.subtitle') }}</p>
-  </header>
-
   <!-- 核心工具 -->
   <section class="section">
     <div class="container">
@@ -206,7 +183,7 @@
           <p>{{ $t('ecosystem.tools.vhtmlui.desc') }}</p>
           <div class="tool-footer">
             <span class="badge badge-success">{{ $t('ecosystem.tools.vhtmlui.status') }}</span>
-            <a href="https://ivec.ai/v" target="_blank" class="btn btn-ghost btn-sm">访问</a>
+            <a href="/components" class="btn btn-ghost btn-sm">访问</a>
           </div>
         </div>
         <div class="tool-card">

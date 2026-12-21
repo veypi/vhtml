@@ -1,0 +1,292 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="description" content="Dialog Modal Component" />
+    <title>Dialog</title>
+  </head>
+  <style>
+    .v-dialog {
+      position: fixed;
+      inset: 0;
+      margin: auto;
+      padding: 0;
+      background-color: var(--v-bg-color);
+      color: var(--v-text-color);
+      border: 1px solid var(--v-border-color);
+      border-radius: var(--v-radius-lg);
+      box-shadow: var(--v-shadow-lg);
+      flex-direction: column;
+      max-width: 90vw;
+      max-height: 85vh;
+    }
+
+    .v-dialog[open] {
+      display: flex;
+      animation: v-dialog-fade-in 160ms ease-out;
+    }
+
+    .v-dialog::backdrop {
+      background: var(
+        --v-dialog-background,
+        color-mix(in srgb, var(--v-text-color) 38%, transparent)
+      );
+    }
+
+    .v-dialog--positioned {
+      right: auto;
+      bottom: auto;
+      margin: 0;
+    }
+
+    @keyframes v-dialog-fade-in {
+      from {
+        opacity: 0;
+        transform: translateY(6px) scale(0.985);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .v-dialog-header {
+      min-height: 56px;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--v-border-color);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .v-dialog-title {
+      font-size: var(--v-font-size-lg);
+      font-weight: var(--v-font-weight-bold);
+      color: var(--v-text-color);
+    }
+
+    .v-dialog-close {
+      cursor: pointer;
+      color: var(--v-text-color-secondary);
+      font-size: 1.5rem;
+      line-height: 1;
+      transition: color 0.2s;
+      background: transparent;
+      border: none;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border-radius: var(--v-radius-sm);
+    }
+
+    .v-dialog-close:hover {
+      color: var(--v-text-color);
+    }
+
+    .v-dialog-body {
+      padding: 20px;
+      overflow-y: auto;
+      flex: 1;
+      color: var(--v-text-color);
+    }
+
+    .v-dialog-footer {
+      padding: var(--v-spacing-md) var(--v-spacing-lg);
+      border-top: 1px solid var(--v-border-color);
+      text-align: right;
+      display: flex;
+      justify-content: flex-end;
+      gap: var(--v-spacing-sm);
+    }
+
+    /* 无投影内容时隐藏 footer 栏：vhtml 的 outlet 元素常驻 DOM，空投影只剩
+       空白文本节点，:not(:has(*)) 精确区分。 */
+    .v-dialog-footer:not(:has(*)) {
+      display: none;
+    }
+
+    .v-dialog--compact {
+      background-color: transparent;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      max-width: none;
+      max-height: none;
+      animation: none;
+    }
+
+    .v-dialog--compact[open] {
+      animation: none;
+    }
+
+    .v-dialog-body--compact {
+      padding: 0;
+      overflow-y: visible;
+    }
+
+    .v-dialog-close--compact {
+      position: absolute;
+      top: -12px;
+      right: -12px;
+      z-index: 1;
+      color: var(--v-text-color);
+      font-size: 1.5rem;
+      line-height: 1;
+      cursor: pointer;
+      background: var(--v-bg-color);
+      border: none;
+      border-radius: 50%;
+      width: 24px;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .v-dialog-close--compact:hover {
+      opacity: 0.7;
+    }
+  </style>
+
+  <body>
+    <!-- 懒创建；showModal 提供 top-layer、焦点圈定、Esc 和焦点恢复。 -->
+    <dialog
+      v-if="opened"
+      class="v-dialog"
+      :class="{
+        'v-dialog--compact': compact,
+        'v-dialog--positioned': hasPosition(),
+      }"
+      :style="dialogStyle()"
+      @click="handleBackdropClick"
+      @cancel.prevent="handleClose"
+    >
+      <vslot v-if="!compact" name="title" class="v-dialog-header">
+        <span class="v-dialog-title">{{ title }}</span>
+        <button v-if="showClose" class="v-dialog-close" @click="handleClose">×</button>
+      </vslot>
+
+      <vslot
+        class="v-dialog-body"
+        :class="{ 'v-dialog-body--compact': compact }"
+      ></vslot>
+
+      <vslot v-if="!compact" class="v-dialog-footer" name="footer"> </vslot>
+
+      <button v-if="compact && showClose" class="v-dialog-close--compact" @click="handleClose">×</button>
+    </dialog>
+  </body>
+  <script setup>
+    visible = false;
+    title = "Dialog";
+    width = "50%";
+    closeOnClickModal = true;
+    compact = false;
+    showClose = true;
+    lockScroll = true;
+    position = null;
+    background = "color-mix(in srgb, var(--v-text-color) 38%, transparent)";
+
+    positionValue = (value) => {
+      if (typeof value === "number") {
+        return Number.isFinite(value) ? value + "px" : null;
+      }
+      if (typeof value === "string" && value.trim()) return value;
+      return null;
+    };
+    hasPosition = () => {
+      if (!position || typeof position !== "object") return false;
+      return positionValue(position.x) !== null && positionValue(position.y) !== null;
+    };
+    dialogStyle = () => {
+      const style = { "--v-dialog-background": background };
+      if (!compact) style.width = width;
+      if (hasPosition()) {
+        style.left = positionValue(position.x);
+        style.top = positionValue(position.y);
+      }
+      return style;
+    };
+
+    handleClose = () => {
+      visible = false;
+      $emit("v-close");
+    };
+
+    // 原生 backdrop 的点击目标也是 dialog，按边框矩形区分内容点击。
+    handleBackdropClick = (event) => {
+      if (!closeOnClickModal || event.target !== event.currentTarget) return;
+      const dialog = event.currentTarget;
+      const rect = dialog.getBoundingClientRect();
+      const inside =
+        event.clientX >= rect.left &&
+        event.clientX <= rect.right &&
+        event.clientY >= rect.top &&
+        event.clientY <= rect.bottom;
+      if (!inside) handleClose();
+    };
+
+    opened = false;
+    openObserver = null;
+    dialogEl = null;
+    prevOverflow = "";
+    scrollLocked = false;
+  </script>
+
+  <script>
+    stopOpenObserver = () => {
+      openObserver?.disconnect();
+      openObserver = null;
+    };
+
+    openDialog = () => {
+      if (!visible) return;
+      if (!opened) opened = true;
+      stopOpenObserver();
+      const tryOpen = () => {
+        if (!visible) {
+          stopOpenObserver();
+          return;
+        }
+        const el = $node.querySelector(".v-dialog");
+        if (!el) return;
+        stopOpenObserver();
+        dialogEl = el;
+        if (!dialogEl.open) dialogEl.showModal();
+        if (lockScroll && !scrollLocked) {
+          prevOverflow = document.body.style.overflow;
+          document.body.style.overflow = "hidden";
+          scrollLocked = true;
+        }
+      };
+      // v-if 的 DOM 提交是异步的，慢消息行/插槽可能晚于 160ms。观察真实节点，
+      // 不用有界轮询：否则 visible 已停在 true，后续点击同值不会重新触发 watcher。
+      openObserver = new MutationObserver(tryOpen);
+      openObserver.observe($node, {childList: true, subtree: true});
+      tryOpen();
+    };
+
+    closeDialog = () => {
+      stopOpenObserver();
+      if (dialogEl?.open) dialogEl.close();
+      if (scrollLocked) {
+        document.body.style.overflow = prevOverflow || "";
+        scrollLocked = false;
+      }
+    };
+
+    $watch(
+      () => $data.visible,
+      (value) => {
+        if (value) openDialog();
+        else closeDialog();
+      }
+    );
+    if (visible) openDialog();
+  </script>
+
+  <script dispose>
+    closeDialog();
+  </script>
+</html>

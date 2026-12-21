@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="description" content="vhtml 官方站点共享导航">
+  <title>vhtml 导航</title>
+</head>
+<style>
+  body { display: block; }
+
+  .navbar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 var(--space-6);
+    height: 60px;
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid transparent;
+    transition: all var(--transition-base);
+  }
+
+  .navbar.scrolled {
+    border-bottom-color: var(--border-color);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .nav-left, .nav-links, .nav-right { display: flex; align-items: center; }
+  .nav-left { gap: var(--space-8); }
+  .nav-links { gap: var(--space-1); }
+  .nav-right { gap: var(--space-3); }
+
+  .logo {
+    font-size: var(--text-xl);
+    font-weight: var(--font-weight-bold);
+    color: var(--text-color);
+    text-decoration: none;
+    letter-spacing: -0.02em;
+    transition: color var(--transition-fast);
+  }
+
+  .logo:hover { color: var(--color-primary); }
+
+  .nav-links a {
+    padding: 6px 14px;
+    border-radius: var(--radius-md);
+    color: var(--text-color-secondary);
+    text-decoration: none;
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    transition: all var(--transition-fast);
+  }
+
+  .nav-links a:hover { color: var(--text-color); background: var(--gray-100); }
+  .nav-links a.active { color: var(--color-primary); background: var(--accent-50); }
+
+  .lang-switch {
+    display: flex;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+
+  .lang-btn {
+    padding: 5px 12px;
+    border: none;
+    background: transparent;
+    color: var(--text-color-tertiary);
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-medium);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+  }
+
+  .lang-btn:hover { color: var(--text-color); }
+  .lang-btn.active { background: var(--color-primary); color: #fff; }
+
+  .gh-link, .menu-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-md);
+    color: var(--text-color-secondary);
+  }
+
+  .gh-link { transition: all var(--transition-fast); }
+  .gh-link:hover, .menu-btn:hover { color: var(--text-color); background: var(--gray-100); }
+  .gh-link svg { width: 20px; height: 20px; }
+
+  .menu-btn {
+    display: none;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .mobile-nav {
+    display: none;
+    position: fixed;
+    top: 60px;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(255, 255, 255, 0.98);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    padding: var(--space-6);
+    z-index: 99;
+  }
+
+  .mobile-nav.open { display: flex; flex-direction: column; gap: var(--space-1); }
+
+  .mobile-nav a {
+    padding: 12px 16px;
+    border-radius: var(--radius-lg);
+    color: var(--text-color-secondary);
+    text-decoration: none;
+    font-size: var(--text-lg);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .mobile-nav a:hover, .mobile-nav a.active { color: var(--color-primary); background: var(--accent-50); }
+
+  @media (max-width: 768px) {
+    .nav-links { display: none; }
+    .menu-btn { display: flex; }
+  }
+</style>
+
+<body>
+  <nav class="navbar" :class="{ scrolled: scrolled }">
+    <div class="nav-left">
+      <a href="/" class="logo">vhtml</a>
+      <div class="nav-links">
+        <a href="/docs" :class="{ active: isActive('/docs') }">{{ $t('common.docs') }}</a>
+        <a href="/components" :class="{ active: isActive('/components') || isActive('/c/') }">{{ $t('common.components') }}</a>
+        <a href="/examples" :class="{ active: isActive('/examples') }">{{ $t('common.examples') }}</a>
+        <a href="/ecosystem" :class="{ active: isActive('/ecosystem') }">{{ $t('common.ecosystem') }}</a>
+        <a href="/about" :class="{ active: isActive('/about') }">{{ $t('common.about') }}</a>
+      </div>
+    </div>
+    <div class="nav-right">
+      <div class="lang-switch">
+        <button class="lang-btn" :class="{ active: currentLang === 'zh-CN' }" @click="switchLang('zh-CN')">中文</button>
+        <button class="lang-btn" :class="{ active: currentLang === 'en-US' }" @click="switchLang('en-US')">EN</button>
+      </div>
+      <a href="https://github.com/veypi/vhtml" target="_blank" class="gh-link" title="GitHub">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.3 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61-.546-1.385-1.335-1.755-1.335-1.755-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.605-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 21.795 24 17.295 24 12c0-6.63-5.37-12-12-12z"/></svg>
+      </a>
+      <button class="menu-btn" @click="mobileOpen = !mobileOpen" title="菜单">
+        <svg v-if="!mobileOpen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="mobile-nav" :class="{ open: mobileOpen }">
+    <a href="/docs" :class="{ active: isActive('/docs') }" @click="mobileOpen = false">{{ $t('common.docs') }}</a>
+    <a href="/components" :class="{ active: isActive('/components') || isActive('/c/') }" @click="mobileOpen = false">{{ $t('common.components') }}</a>
+    <a href="/examples" :class="{ active: isActive('/examples') }" @click="mobileOpen = false">{{ $t('common.examples') }}</a>
+    <a href="/ecosystem" :class="{ active: isActive('/ecosystem') }" @click="mobileOpen = false">{{ $t('common.ecosystem') }}</a>
+    <a href="/about" :class="{ active: isActive('/about') }" @click="mobileOpen = false">{{ $t('common.about') }}</a>
+    <a href="https://github.com/veypi/vhtml" target="_blank">{{ $t('common.github') }}</a>
+  </div>
+</body>
+
+<script setup>
+  mobileOpen = false;
+  scrolled = false;
+  currentLang = $i18n.getLocale() || 'zh-CN';
+  currentPath = '';
+
+  switchLang = (lang) => {
+    if (lang === currentLang) return;
+    currentLang = lang;
+    $i18n.setLocale(lang);
+  };
+
+  isActive = (path) => {
+    if (!currentPath) return false;
+    if (path === '/') return currentPath === '/';
+    return currentPath.startsWith(path);
+  };
+</script>
+<script>
+  const onRoute = () => { currentPath = $router.path || '/'; };
+  onRoute();
+  $watch(() => $router.path, onRoute);
+
+  const onScroll = () => { scrolled = window.scrollY > 8; };
+  $scope.addEventListener(window, 'scroll', onScroll, { passive: true });
+  onScroll();
+</script>
+
+</html>

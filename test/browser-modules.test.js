@@ -15,7 +15,7 @@ for (const sourceMode of [false, true]) {
     function visit(url) {
       if (seen.has(url.href)) return
       seen.add(url.href)
-      const name = url.pathname.slice('/nested/vhtml/'.length)
+      const name = url.pathname.slice('/nested/v/'.length)
       const built = new URL(`dist/${name}`, root)
       const file = sourceMode && name === 'vhtml.min.js'
         ? new URL('src/index.js', root)
@@ -28,12 +28,12 @@ for (const sourceMode of [false, true]) {
         const specifier = node.source.value
         assert.match(specifier, /^(\.\.?\/|\/)/, `Bare or external dependency in ${url.href}: ${specifier}`)
         const dependency = new URL(specifier, url)
-        assert(dependency.pathname.startsWith('/nested/vhtml/'), `Dependency escaped runtime mount: ${dependency.href}`)
+        assert(dependency.pathname.startsWith('/nested/v/'), `Dependency escaped runtime mount: ${dependency.href}`)
         visit(dependency)
       })
     }
-    visit(new URL('http://localhost/nested/vhtml/vhtml.min.js'))
+    visit(new URL('http://localhost/nested/v/vhtml.min.js'))
     assert([...seen].some(url => url.includes('emscripten-module')), 'WASM lazy loader must be covered')
-    if (sourceMode) assert(seen.has('http://localhost/nested/vhtml/vendor/acorn.js'))
+    if (sourceMode) assert(seen.has('http://localhost/nested/v/vendor/acorn.js'))
   })
 }

@@ -1,0 +1,369 @@
+<!doctype html>
+<html>
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="description" content="JSON Schema driven object form">
+  <title>JSON Form</title>
+</head>
+<style>
+  body {
+    display: block;
+    width: 100%;
+  }
+
+  .vjf {
+    display: flex;
+    flex-direction: column;
+    gap: var(--v-spacing-md);
+    width: 100%;
+  }
+
+  .vjf-group {
+    margin-top: var(--v-spacing-sm);
+    padding-bottom: var(--v-spacing-sm);
+    border-bottom: 1px solid var(--v-border-color);
+    color: var(--v-text-color);
+    font-size: var(--v-font-size-md);
+    font-weight: var(--v-font-weight-semibold);
+  }
+
+  .vjf-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--v-spacing-xs);
+    min-width: 0;
+  }
+
+  .vjf-label {
+    color: var(--v-text-color);
+    font-size: var(--v-font-size-sm);
+    font-weight: var(--v-font-weight-medium);
+  }
+
+  .vjf-required {
+    margin-left: 4px;
+    color: var(--v-color-danger);
+  }
+
+  .vjf-name {
+    margin-left: var(--v-spacing-sm);
+    color: var(--v-text-color-tertiary);
+    font-size: var(--v-font-size-xs);
+    font-weight: var(--v-font-weight-normal);
+  }
+
+  .vjf-description {
+    color: var(--v-text-color-secondary);
+    font-size: var(--v-font-size-xs);
+    white-space: pre-wrap;
+  }
+
+  .vjf-readonly {
+    min-height: 36px;
+    margin: 0;
+    padding: var(--v-spacing-sm) var(--v-spacing-md);
+    overflow: auto;
+    border: 1px solid var(--v-border-color);
+    border-radius: var(--v-radius-md);
+    background: var(--v-bg-color-secondary);
+    color: var(--v-text-color-secondary);
+    font: var(--v-font-size-sm)/1.5 var(--v-font-family-mono, monospace);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .vjf-advanced {
+    align-self: flex-start;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--v-color-primary);
+    cursor: pointer;
+    font-size: var(--v-font-size-sm);
+  }
+
+  .vjf-error,
+  .vjf-empty {
+    color: var(--v-color-danger);
+    font-size: var(--v-font-size-xs);
+  }
+
+  .vjf-empty {
+    padding: var(--v-spacing-lg);
+    border: 1px dashed var(--v-border-color);
+    border-radius: var(--v-radius-md);
+    color: var(--v-text-color-secondary);
+    text-align: center;
+  }
+</style>
+
+<body>
+  <div class="vjf">
+    <div v-if="!rows().length" class="vjf-empty">{{ $t('jsonform.empty') }}</div>
+    <template v-for="row in rows()">
+      <h3 v-if="row.kind === 'group'" class="vjf-group">{{ row.title }}</h3>
+      <div v-else-if="row.kind === 'field'" class="vjf-field">
+        <label class="vjf-label">
+          {{ titleOf(row) }}<span v-if="isRequired(row.name)" class="vjf-required">*</span>
+          <code class="vjf-name">{{ row.name }}</code>
+        </label>
+        <p v-if="descriptionOf(row)" class="vjf-description">{{ descriptionOf(row) }}</p>
+        <pre v-if="isReadonly(row)" class="vjf-readonly">{{ readonlyValue(row) }}</pre>
+        <div v-else-if="widgetOf(row.property, row.ui) === 'json'" vsrc="/input.html" type="textarea"
+          :value="jsonInput(row)" :placeholder="placeholderOf(row)" :disabled="disabled" :required="false"
+          :opts="{rows: row.ui.rows || 5}" @update="v => setJSON(row, v)"></div>
+        <div v-else vsrc="/input.html" :type="inputType(row)" :value="inputValue(row)"
+          :placeholder="placeholderOf(row)" :disabled="disabled" :required="false" :opts="inputOptions(row)"
+          @update="v => setInput(row, v)"></div>
+        <div v-if="errors[row.name]" class="vjf-error">{{ errorText(errors[row.name]) }}</div>
+      </div>
+      <button v-else type="button" class="vjf-advanced" @click="advancedOpen = !advancedOpen">
+        {{ advancedOpen ? $t('jsonform.advancedHide') : $t('jsonform.advancedShow') }}
+      </button>
+    </template>
+    <div v-if="formError" class="vjf-error">{{ errorText(formError) }}</div>
+    <div v-if="unrenderedText()" class="vjf-error">{{ unrenderedText() }}</div>
+  </div>
+</body>
+<script setup>
+  import {
+    choicesOf,
+    cloneJSON,
+    effectiveValue,
+    isObject,
+    jsonEqual,
+    prepareDocument,
+    propertiesOf,
+    requiredNames,
+    routeErrors,
+    uiFor,
+    validateDocument,
+    visibleFieldNames,
+    widgetOf,
+  } from './form.js'
+
+  schema = { type: 'object', properties: {} }
+  uiSchema = {}
+  value = {}
+  readonly = false
+  disabled = false
+
+  drafts = {}
+  errors = {}
+  formError = ''
+  unrendered = []
+  advancedOpen = false
+
+  rows = () => {
+    const visible = visibleFieldNames(schema, uiSchema, value)
+    const normal = []
+    const advanced = []
+    for (const name of visible) {
+      if (uiFor(uiSchema, name).advanced) advanced.push(name)
+      else normal.push(name)
+    }
+    const result = []
+    appendRows(result, normal)
+    if (advanced.length) {
+      result.push({ kind: 'advanced' })
+      if (advancedOpen) appendRows(result, advanced)
+    }
+    return result
+  }
+
+  appendRows = (result, names) => {
+    let group = null
+    for (const name of names) {
+      const ui = uiFor(uiSchema, name)
+      const nextGroup = typeof ui.group === 'string' ? ui.group : ''
+      if (nextGroup && nextGroup !== group) result.push({ kind: 'group', title: nextGroup })
+      group = nextGroup
+      result.push({ kind: 'field', name, property: propertiesOf(schema)[name], ui })
+    }
+  }
+
+  translated = (key, fallback) => {
+    if (key && $mod.$i18n.has(key)) return $t(key)
+    return fallback
+  }
+
+  titleOf = field => translated(field.ui.title_key, field.property.title || field.name)
+  descriptionOf = field => translated(field.ui.description_key, field.property.description || '')
+  placeholderOf = field => {
+    if (field.ui.placeholder) return field.ui.placeholder
+    if (widgetOf(field.property, field.ui) === 'select') return $t('jsonform.select')
+    return ''
+  }
+  isRequired = name => requiredNames(schema, value).has(name)
+  isReadonly = field => readonly || field.property.readOnly === true
+
+  readonlyValue = field => {
+    const current = effectiveValue(schema, value, field.name)
+    if (!current.exists) return '—'
+    return typeof current.value === 'string' ? current.value : JSON.stringify(current.value, null, 2)
+  }
+
+  inputType = field => {
+    const widget = widgetOf(field.property, field.ui)
+    return widget === 'input' ? 'text' : widget
+  }
+
+  inputOptions = field => {
+    const widget = widgetOf(field.property, field.ui)
+    if (widget === 'select' || widget === 'checkbox') {
+      const choices = choicesOf(widget === 'checkbox' ? field.property.items : field.property) || []
+      return {
+        options: choices.map((choice, index) => ({
+          value: String(index),
+          label: field.ui.option_labels?.[String(choice)] ?? String(choice),
+        })),
+      }
+    }
+    if (widget === 'number') return { step: field.property.type === 'integer' ? 1 : 'any' }
+    if (widget === 'textarea') return { rows: field.ui.rows || 4 }
+    return {}
+  }
+
+  inputValue = field => {
+    const widget = widgetOf(field.property, field.ui)
+    if (widget === 'number' && Object.prototype.hasOwnProperty.call(drafts, field.name)) {
+      return drafts[field.name]
+    }
+    const current = effectiveValue(schema, value, field.name)
+    if (widget === 'select') {
+      if (!current.exists) return ''
+      const index = (choicesOf(field.property) || []).findIndex(choice => jsonEqual(choice, current.value))
+      return index < 0 ? '' : String(index)
+    }
+    if (widget === 'checkbox') {
+      if (!current.exists || !Array.isArray(current.value)) return []
+      const choices = choicesOf(field.property.items) || []
+      return current.value.map(item => choices.findIndex(choice => jsonEqual(choice, item)))
+        .filter(index => index >= 0).map(String)
+    }
+    if (widget === 'switch') return current.exists ? current.value === true : false
+    if (!current.exists || current.value === null) return ''
+    return current.value
+  }
+
+  jsonInput = field => {
+    if (Object.prototype.hasOwnProperty.call(drafts, field.name)) return drafts[field.name]
+    const current = effectiveValue(schema, value, field.name)
+    if (!current.exists) return ''
+    return JSON.stringify(current.value, null, 2)
+  }
+
+  ensureValue = () => {
+    if (!isObject(value)) value = {}
+  }
+
+  notify = () => $emit('v-update', value)
+
+  clearError = name => {
+    delete errors[name]
+    formError = ''
+  }
+
+  setInput = (field, raw) => {
+    ensureValue()
+    const name = field.name
+    const widget = widgetOf(field.property, field.ui)
+    if (widget === 'select') {
+      if (raw === '') delete value[name]
+      else {
+        const index = Number(raw)
+        const choices = choicesOf(field.property) || []
+        if (Number.isInteger(index) && index >= 0 && index < choices.length) {
+          value[name] = cloneJSON(choices[index])
+        }
+      }
+    } else if (widget === 'checkbox') {
+      const choices = choicesOf(field.property.items) || []
+      value[name] = (Array.isArray(raw) ? raw : []).map(item => Number(item))
+        .filter(index => Number.isInteger(index) && index >= 0 && index < choices.length)
+        .map(index => cloneJSON(choices[index]))
+    } else if (widget === 'switch') {
+      value[name] = raw === true
+    } else if (widget === 'number') {
+      drafts[name] = raw
+      if (raw === '') delete value[name]
+      else {
+        const parsed = Number(raw)
+        if (Number.isFinite(parsed)) value[name] = parsed
+        else delete value[name]
+      }
+    } else {
+      value[name] = raw
+    }
+    clearError(name)
+    notify()
+  }
+
+  setJSON = (field, raw) => {
+    ensureValue()
+    drafts[field.name] = raw
+    try {
+      value[field.name] = JSON.parse(raw)
+      clearError(field.name)
+      notify()
+    } catch (_) {
+      errors[field.name] = 'json'
+    }
+  }
+
+  errorText = code => {
+    const key = `_jsonform.error.${code}`
+    return translated(key, $t('_jsonform.error.invalid'))
+  }
+
+  // 没有控件可显示的错误（未声明字段、收起来的高级字段）汇总到表单底部，不能静默吞掉。
+  unrenderedText = () => unrendered.map(item => `${item.name}: ${errorText(item.code)}`).join('；')
+
+  validate = () => {
+    errors = {}
+    formError = ''
+    unrendered = []
+    const source = isObject(value) ? value : {}
+    const prepared = prepareDocument(schema, uiSchema, source)
+    const result = validateDocument(schema, prepared, { materialize_defaults: false })
+    const visible = new Set(visibleFieldNames(schema, uiSchema, source))
+    for (const [name, draft] of Object.entries(drafts)) {
+      if (!visible.has(name) || widgetOf(propertiesOf(schema)[name], uiFor(uiSchema, name)) !== 'json') continue
+      try {
+        JSON.parse(draft)
+      } catch (_) {
+        const escaped = name.replaceAll('~', '~0').replaceAll('/', '~1')
+        result.errors.push({ path: `/${escaped}`, code: 'json' })
+      }
+    }
+    const rendered = new Set(rows().filter(row => row.kind === 'field').map(row => row.name))
+    const routed = routeErrors(result.errors, rendered)
+    errors = routed.fields
+    formError = routed.formError
+    unrendered = routed.unrendered
+    result.valid = result.errors.length === 0
+    if (result.valid) {
+      value = result.value
+      notify()
+    }
+    return result
+  }
+
+  $watch(() => schema, () => {
+    drafts = {}
+    errors = {}
+    formError = ''
+    unrendered = []
+    advancedOpen = false
+  })
+
+  $watch(() => value, () => {
+    drafts = {}
+    errors = {}
+    formError = ''
+    unrendered = []
+  })
+</script>
+
+</html>

@@ -203,7 +203,10 @@ test('module discovery deduplicates requests and a scoped clear preserves other 
   const savedFetch = globalThis.fetch, savedImport = NativeExecutor.prototype.import
   const manager = new ModuleContextManager(), started = gate(), resume = gate()
   let fetches = 0, cancelled = 0, imports = 0
-  globalThis.fetch = async () => {
+  globalThis.fetch = async (input) => {
+    if (new URL(String(input), 'http://localhost').pathname.endsWith('/manifest.json')) {
+      return new Response('', { status: 404 })
+    }
     fetches++
     started.resolve()
     await resume.promise

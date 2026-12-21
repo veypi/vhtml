@@ -1,0 +1,59 @@
+<!doctype html>
+<html>
+
+<head>
+  <meta name="description" content="Spinner Component Documentation" />
+  <title>{{ $t('spinner.title') }}</title>
+</head>
+
+<body>
+  <div class="v-doc-page">
+    <h1 class="v-doc-title">{{ $t('spinner.title') }}</h1>
+    <p class="v-doc-intro">{{ $t('spinner.intro') }}</p>
+
+    <h2 class="v-doc-h2">{{ $t('doc.examples') }}</h2>
+
+    <doc-demo :title="$t('spinner.ex.basic.title')" :desc="$t('spinner.ex.basic.desc')" :code="codeBasic">
+      <div class="v-flex v-gap-md v-items-center v-flex-wrap">
+        <div vsrc="/spinner" size="sm"></div>
+        <div vsrc="/spinner" size="md"></div>
+        <div vsrc="/spinner" size="lg"></div>
+        <div vsrc="/spinner" :size="56"></div>
+        <div vsrc="/spinner" color="var(--v-color-success)"></div>
+        <div vsrc="/spinner" color="var(--v-color-danger)"></div>
+        <div vsrc="/spinner" color="#9333ea"></div>
+      </div>
+    </doc-demo>
+
+    <doc-demo :title="$t('spinner.ex.text.title')" :desc="$t('spinner.ex.text.desc')" :code="codeText">
+      <div vsrc="/spinner" :text="$t('spinner.loading')"></div>
+    </doc-demo>
+
+    <h2 class="v-doc-h2">{{ $t('doc.api') }}</h2>
+
+    <doc-api :title="$t('doc.props')" :rows="propRows"></doc-api>
+  </div>
+
+  <script setup>
+    codeBasic = `<div vsrc="/spinner" size="sm"></div>
+<div vsrc="/spinner" size="md"></div>
+<div vsrc="/spinner" size="lg"></div>
+
+<!-- 数字按 px 处理 -->
+<div vsrc="/spinner" :size="56"></div>
+
+<!-- 任意 CSS 色值 -->
+<div vsrc="/spinner" color="var(--v-color-success)"></div>
+<div vsrc="/spinner" color="#9333ea"></div>`;
+
+    codeText = `<div vsrc="/spinner" text="Loading..."></div>`;
+
+    propRows = [
+      { name: 'size', desc: $t('spinner.api.size'), type: "'sm' | 'md' | 'lg' | number", default: "'md'" },
+      { name: 'color', desc: $t('spinner.api.color'), type: 'string', default: "''" },
+      { name: 'text', desc: $t('spinner.api.text'), type: 'string', default: "''" }
+    ];
+  </script>
+</body>
+
+</html>

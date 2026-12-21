@@ -10,7 +10,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "ui"
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -20,14 +21,15 @@
     "prepublishOnly": "npm run build",
     "test": "node --max-old-space-size=1024 --test",
     "test:build": "node scripts/check-sandbox-build.mjs",
-    "test:browser": "node scripts/sandbox-server.mjs"
+    "test:browser": "node scripts/sandbox-server.mjs",
+    "bench:manifest": "node scripts/benchmark-manifest.mjs"
   },
   "keywords": [
     "javascript",
     "library"
   ],
   "author": "veypi",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "devDependencies": {
     "@types/node": "^20.0.0",
     "axios": "1.12.2",

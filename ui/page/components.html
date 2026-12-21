@@ -1,0 +1,532 @@
+<!doctype html>
+<html>
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="description" content="vhtml official components" />
+  <title>{{ $t('app.logo') }}</title>
+</head>
+<style>
+  body {
+    min-height: 100%;
+    overflow-x: hidden;
+    background: var(--v-bg-color);
+    container-type: inline-size;
+  }
+
+  .container {
+    max-width: var(--v-layout-max-width);
+    margin: 0 auto;
+    padding: 0 var(--v-spacing-lg);
+  }
+
+  /* ================= Hero ================= */
+  .hero {
+    position: relative;
+    overflow: hidden;
+    padding: 64px 0;
+    border-bottom: 1px solid var(--v-border-color);
+    background: var(--v-bg-color-secondary);
+  }
+
+  .hero-glow {
+    display: none;
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(90px);
+    pointer-events: none;
+  }
+
+  .hero-glow.g1 {
+    width: 480px;
+    height: 480px;
+    top: -160px;
+    right: -80px;
+    background: color-mix(in srgb, var(--v-color-primary) 22%, transparent);
+  }
+
+  .hero-glow.g2 {
+    width: 380px;
+    height: 380px;
+    bottom: -140px;
+    left: -100px;
+    background: color-mix(in srgb, var(--v-color-success) 12%, transparent);
+  }
+
+  .hero-grid-bg {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--v-border-color) 1px, transparent 1px),
+      linear-gradient(90deg, var(--v-border-color) 1px, transparent 1px);
+    background-size: 44px 44px;
+    opacity: 0.35;
+    mask-image: radial-gradient(ellipse 80% 70% at 50% 30%, black 30%, transparent 75%);
+    -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 30%, black 30%, transparent 75%);
+    pointer-events: none;
+  }
+
+  .hero-inner {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(400px, 0.9fr);
+    gap: 64px;
+    align-items: center;
+  }
+
+  .hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--v-spacing-sm);
+    padding: 5px 10px;
+    border-radius: var(--v-radius-sm);
+    border: 1px solid var(--v-border-color);
+    background: var(--v-bg-color);
+    font-size: var(--v-font-size-sm);
+    color: var(--v-text-color-secondary);
+    margin-bottom: var(--v-spacing-lg);
+  }
+
+  .hero-badge-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 1px;
+    background: var(--v-color-success);
+    box-shadow: none;
+  }
+
+  .hero-title {
+    font-size: clamp(2.5rem, 4.5vw, 4rem);
+    line-height: 1.08;
+    font-weight: var(--v-font-weight-bold);
+    color: var(--v-text-color);
+    letter-spacing: -0.045em;
+    margin-bottom: var(--v-spacing-lg);
+  }
+
+  .hero-title em {
+    font-style: normal;
+    color: var(--v-color-primary);
+  }
+
+  .hero-subtitle {
+    font-size: var(--v-font-size-lg);
+    color: var(--v-text-color-secondary);
+    line-height: 1.75;
+    max-width: 580px;
+    margin-bottom: var(--v-spacing-xl);
+  }
+
+  .hero-actions {
+    display: flex;
+    gap: var(--v-spacing-md);
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: var(--v-spacing-xl);
+  }
+
+  .hero-stats {
+    display: flex;
+    gap: 40px;
+    padding-top: 24px;
+    border-top: 1px solid var(--v-border-color);
+  }
+
+  .hero-stat b {
+    display: block;
+    font-size: 22px;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--v-font-weight-bold);
+    color: var(--v-text-color);
+  }
+
+  .hero-stat span {
+    font-size: var(--v-font-size-sm);
+    color: var(--v-text-color-secondary);
+  }
+
+  /* Hero 右侧组件拼贴 */
+  .collage {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 14px;
+    border: 1px solid var(--v-border-color);
+    border-radius: var(--v-radius-xl);
+    background: var(--v-bg-color);
+    box-shadow: var(--v-shadow-md);
+  }
+
+  .tile {
+    position: static;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: var(--v-spacing-sm);
+    min-height: 96px;
+    padding: 18px;
+    border-radius: var(--v-radius-md);
+    border: 1px solid var(--v-border-color);
+    background: var(--v-bg-color);
+  }
+
+  .tile.t1 {
+    grid-column: 1 / -1;
+    min-height: 112px;
+  }
+
+  .tile.t2 {
+    grid-column: 1 / -1;
+  }
+
+  .tile.t3 {
+    min-height: 80px;
+    flex-wrap: nowrap;
+  }
+
+  .tile.t3 > div:first-child {
+    width: auto;
+  }
+
+  .tile.t4 {
+    min-height: 80px;
+  }
+
+  @keyframes tile-float {
+
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+
+    50% {
+      transform: translateY(-10px);
+    }
+  }
+
+  .tile-label {
+    font-size: var(--v-font-size-sm);
+    color: var(--v-text-color-secondary);
+  }
+
+  /* ================= 区块通用 ================= */
+  .home-section {
+    padding: 64px 0;
+  }
+
+  .home-section-head {
+    max-width: 680px;
+    margin: 0 0 28px;
+  }
+
+  .home-section-title {
+    font-size: clamp(1.6rem, 3vw, 2.2rem);
+    font-weight: var(--v-font-weight-bold);
+    color: var(--v-text-color);
+    margin-bottom: var(--v-spacing-sm);
+  }
+
+  .home-section-sub {
+    color: var(--v-text-color-secondary);
+    font-size: var(--v-font-size-lg);
+  }
+
+  /* ================= 特性 ================= */
+  .feature-grid {
+    display: grid;
+    /* 6 张卡固定 3 列 → 2 行正好填满；auto-fill 宽屏下会多出一列，空位露出容器底色。 */
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1px;
+    padding: 1px;
+    border: 1px solid var(--v-border-color);
+    border-radius: var(--v-radius-lg);
+    background: var(--v-border-color);
+    overflow: hidden;
+  }
+
+  .feature-card {
+    padding: 24px;
+    border: 0;
+    border-radius: 0;
+    background: var(--v-bg-color);
+    transition: all var(--v-transition-base);
+  }
+
+  .feature-card:hover {
+    background: var(--v-bg-color-secondary);
+  }
+
+  .feature-icon {
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--v-text-color);
+    background: transparent;
+    margin-bottom: var(--v-spacing-md);
+    transition: all var(--v-transition-base);
+  }
+
+  .feature-card:hover .feature-icon {
+    color: var(--v-color-primary);
+  }
+
+  .feature-icon svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .feature-name {
+    font-size: var(--v-font-size-lg);
+    font-weight: var(--v-font-weight-bold);
+    color: var(--v-text-color);
+    margin-bottom: var(--v-spacing-sm);
+  }
+
+  .feature-desc {
+    font-size: var(--v-font-size-sm);
+    color: var(--v-text-color-secondary);
+    line-height: 1.7;
+  }
+
+  /* ================= 组件总览 ================= */
+  .home-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: var(--v-spacing-md);
+  }
+
+  .home-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--v-spacing-sm);
+    position: relative;
+    padding: 20px;
+    background: var(--v-bg-color);
+    border: 1px solid var(--v-border-color);
+    border-radius: var(--v-radius-lg);
+    text-decoration: none;
+    color: var(--v-text-color);
+    transition: all var(--v-transition-base);
+  }
+
+  .home-card:hover {
+    border-color: var(--v-border-color-hover);
+    background: var(--v-bg-color-secondary);
+  }
+
+  .home-card-icon {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--v-text-color-secondary);
+    background: transparent;
+    border-radius: 0;
+    transition: all var(--v-transition-base);
+  }
+
+  .home-card:hover .home-card-icon {
+    color: var(--v-color-primary);
+  }
+
+  .home-card-icon svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .home-card-name {
+    font-weight: var(--v-font-weight-bold);
+    font-size: var(--v-font-size-lg);
+  }
+
+  .home-card-desc {
+    font-size: var(--v-font-size-sm);
+    color: var(--v-text-color-secondary);
+    line-height: 1.5;
+  }
+
+  /* ================= Footer ================= */
+  .footer {
+    border-top: 1px solid var(--v-border-color);
+    padding: var(--v-spacing-xl) 0;
+    text-align: center;
+    color: var(--v-text-color-tertiary);
+    font-size: var(--v-font-size-sm);
+  }
+
+  /* ================= 响应式 ================= */
+  #home-components {
+    border-top: 1px solid var(--v-border-color);
+    background: var(--v-bg-color-secondary);
+  }
+
+  @container (max-width: 900px) {
+    .hero {
+      padding: 56px 0;
+    }
+
+    .hero-inner {
+      grid-template-columns: 1fr;
+      gap: 40px;
+    }
+
+    .collage {
+      max-width: 560px;
+    }
+
+    .hero-stats {
+      gap: var(--v-spacing-lg);
+    }
+
+    .feature-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @container (max-width: 560px) {
+    .feature-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<body>
+  <!-- Hero -->
+  <section class="hero">
+    <div class="hero-grid-bg"></div>
+    <div class="hero-glow g1"></div>
+    <div class="hero-glow g2"></div>
+    <div class="container hero-inner">
+      <div>
+        <div class="hero-badge">
+          <span class="hero-badge-dot"></span>
+          {{ $t('home.badge') }}
+        </div>
+        <h1 class="hero-title">
+          {{ $t('home.hero.title1') }}<br />
+          <em>{{ $t('home.hero.title2') }}</em>
+        </h1>
+        <p class="hero-subtitle">{{ $t('home.hero.subtitle') }}</p>
+        <div class="hero-actions">
+          <div vsrc="/btn" size="lg" @click="$router.push('/c/btn')">
+            {{ $t('home.hero.start') }}
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+              <polyline points="12 5 19 12 12 19"></polyline>
+            </svg>
+          </div>
+          <div vsrc="/btn" size="lg" variant="outline" @click="scrollToComponents()">{{ $t('home.hero.browse') }}</div>
+        </div>
+        <div class="hero-stats">
+          <div class="hero-stat">
+            <b>{{ items.length }}+</b>
+            <span>{{ $t('home.stats.components') }}</span>
+          </div>
+          <div class="hero-stat">
+            <b>0</b>
+            <span>{{ $t('home.stats.zero') }}</span>
+          </div>
+          <div class="hero-stat">
+            <b>2</b>
+            <span>{{ $t('home.stats.themes') }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 组件拼贴：全部使用库自身组件渲染 -->
+      <div class="collage">
+        <div class="tile t1">
+          <div vsrc="/btn">{{ $t('btn.default') }}</div>
+          <div vsrc="/btn" variant="outline">{{ $t('btn.outline') }}</div>
+          <div vsrc="/btn" color="danger">{{ $t('btn.destructive') }}</div>
+        </div>
+        <div class="tile t2">
+          <div vsrc="/tag" color="primary">Tag</div>
+          <div vsrc="/tag" color="success" variant="outline">Success</div>
+          <div vsrc="/badge" :count="3">
+            <div vsrc="/avatar" name="V"></div>
+          </div>
+        </div>
+        <div class="tile t3">
+          <div vsrc="/input/switch.html" :value="true"></div>
+          <span class="tile-label">Switch</span>
+        </div>
+        <div class="tile t4">
+          <div vsrc="/spinner" size="sm"></div>
+          <span class="tile-label">{{ $t('spinner.loading') }}</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 特性 -->
+  <section class="home-section">
+    <div class="container">
+      <div class="home-section-head">
+        <h2 class="home-section-title">{{ $t('home.features.title') }}</h2>
+        <p class="home-section-sub">{{ $t('home.features.subtitle') }}</p>
+      </div>
+      <div class="feature-grid">
+        <div v-for="f in features" class="feature-card">
+          <div class="feature-icon" v-html="f.icon"></div>
+          <div class="feature-name">{{ f.title() }}</div>
+          <div class="feature-desc">{{ f.desc() }}</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 组件总览 -->
+  <section class="home-section" id="home-components">
+    <div class="container">
+      <div class="home-section-head">
+        <h2 class="home-section-title">{{ $t('home.components.title') }}</h2>
+        <p class="home-section-sub">{{ $t('home.components.subtitle') }}</p>
+      </div>
+      <div class="home-grid">
+        <a v-for="item in items" class="home-card" :href="'/c/' + item.name">
+          <div class="home-card-icon" v-html="item.icon"></div>
+          <span class="home-card-name">{{ item.label() }}</span>
+          <span class="home-card-desc">{{ item.desc() }}</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container">vhtml — Official components. Real DOM, no build step.</div>
+  </footer>
+
+  <script setup>
+    items = $mod.navItems.map(i => ({ name: i.name, label: i.label, desc: i.desc, icon: i.icon }));
+
+    scrollToComponents = () => {
+      const el = document.getElementById('home-components');
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+    };
+
+    const icon = (body) =>
+      `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+
+    features = [
+      { title: () => $t('home.feature.dom.title'), desc: () => $t('home.feature.dom.desc'), icon: icon('<polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline>') },
+      { title: () => $t('home.feature.zero.title'), desc: () => $t('home.feature.zero.desc'), icon: icon('<path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"></path>') },
+      { title: () => $t('home.feature.file.title'), desc: () => $t('home.feature.file.desc'), icon: icon('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line>') },
+      { title: () => $t('home.feature.theme.title'), desc: () => $t('home.feature.theme.desc'), icon: icon('<circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>') },
+      { title: () => $t('home.feature.i18n.title'), desc: () => $t('home.feature.i18n.desc'), icon: icon('<circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>') },
+      { title: () => $t('home.feature.comp.title'), desc: () => $t('home.feature.comp.desc'), icon: icon('<rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect>') }
+    ];
+  </script>
+</body>
+
+</html>

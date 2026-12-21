@@ -196,8 +196,8 @@
   probeMessage = 'message #1';
   slotVersion = 1;
   messageState = 'idle';
-  // v0.10.3：$message 移出内核、由 vhtml-ui env 注册（本 docs 应用不挂 vhtml-ui），
-  // 交互面改用本页内联状态 + console；$message 真实覆盖在 aic/vhtml-ui 应用回归。
+  // $message 移出内核、由官方组件 env 注册；本页交互使用内联状态 + console。
+  // $message 真实覆盖在 aic 应用与组件测试中回归。
   showInfo = () => {
     messageState = 'info opened';
     console.log('runtime smoke message');

@@ -16,6 +16,7 @@ import { warnObserverFallback } from './component-scope.js'
 import { perfStats } from './perf-stats.js'
 import { normalizeTemplate } from './template-normalize.js'
 import { moduleRecord } from './execution/context.js'
+import { markTimeline } from './timeline.js'
 
 class VHTML {
   static _globalStyled = false
@@ -42,7 +43,7 @@ class VHTML {
     this._disposeTask = null
     // 暴露运行时所使用的模板加载器（单例）：宿主页面经 window.$vhtml.templateLoader
     // 拿到与内部一致的对象做 clearScoped/scopeOf（生产 bundle 与 debug src 图双形态
-    // 同一实例；直接 import /vhtml/loader.js 在生产是另一份模块实例，清不到本缓存）
+    // 同一实例；直接 import /v/loader.js 在生产是另一份模块实例，清不到本缓存）
     this.templateLoader = templateLoader
     this.ready =
       options.autoMount === false ? Promise.resolve(this) : this.mount()
@@ -63,6 +64,7 @@ class VHTML {
       return this
     }
 
+    markTimeline('vhtml:mount-start')
     VHTML._injectGlobalStyles()
     normalizeTemplate(this._el)
     this._startObserver()
@@ -96,6 +98,7 @@ class VHTML {
     this._ctx.compileNode(this._el, this._data, this._runtime, this._ctx)
 
     this._mounted = true
+    markTimeline('vhtml:mount-ready')
     return this
   }
 

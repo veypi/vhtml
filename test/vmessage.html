@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>确认弹窗键盘回归测试</title>
+<style>body {font:16px system-ui;padding:24px} pre {white-space:pre-wrap} textarea {display:block;margin:16px 0}</style></head>
+<body><h1>确认弹窗键盘回归测试</h1><p>只递增页面内计数，不连接业务 API，不清空真实数据。</p><pre id="result">测试运行中…</pre>
+<script type="module">
+import message from '../ui/vmessage.js';
+const assert = {
+  equal(actual, expected, why='unexpected value') { if (actual !== expected) throw new Error(`${why}: ${actual} !== ${expected}`); },
+  ok(value, why) { if (!value) throw new Error(why); },
+};
+try {
+const wait = ms => new Promise(resolve => setTimeout(resolve,ms));
+const textarea = document.createElement('textarea');
+document.body.append(textarea);
+let cleared = 0, resolved;
+textarea.addEventListener('keydown', event => {
+  if(event.key !== 'Enter') return;
+  event.preventDefault();
+  resolved = undefined;
+  message.confirm('Clear session?').then(ok => { resolved = ok; if(ok) cleared++; });
+});
+const key = (name, options={}) => textarea.dispatchEvent(new KeyboardEvent('keydown',{key:name,bubbles:true,cancelable:true,...options}));
+key('Enter');
+await wait(350);
+assert.equal(cleared,0,'opening Enter must not clear');
+assert.equal(resolved,undefined,'opening Enter must leave approval pending');
+assert.ok(document.querySelector('.vmsg-overlay.show'),'confirmation stays visible');
+key('Enter',{repeat:true});
+await wait(30);
+assert.equal(document.querySelectorAll('.vmsg-overlay').length,1,'holding Enter must not open duplicate dialogs');
+assert.equal(resolved,undefined,'held Enter must not confirm');
+key('Escape');
+await wait(350);
+assert.equal(resolved,false);
+assert.equal(cleared,0,'Escape must not clear');
+key('Enter');
+await wait(30);
+key('Enter');
+await wait(350);
+assert.equal(cleared,1,'a separate confirmation Enter clears exactly once');
+assert.equal(document.querySelectorAll('.vmsg-overlay').length,0);
+key('Enter');
+await wait(30);
+document.querySelector('.vmsg-btn-cancel').click();
+await wait(350);
+assert.equal(resolved,false); assert.equal(cleared,1,'cancel leaves data intact');
+let promptValue;
+message.prompt('Name','value').then(value=>promptValue=value);
+await wait(350);
+assert.equal(document.querySelector('.vmsg-title').textContent,'Name','prompt message becomes the header title');
+assert.equal(document.querySelector('.vmsg-prompt-content'),null,'default prompt does not duplicate the title in body');
+const input = document.querySelector('.vmsg-input');
+input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true,isComposing:true}));
+await wait(30);
+assert.equal(promptValue,undefined,'IME confirmation must not submit prompt');
+input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+await wait(350);
+assert.equal(promptValue,'value');
+
+// 回归：模态 dialog（原生 <dialog>.showModal，top layer）打开时，
+// toast / 确认框要挂进 dialog 内部——普通 fixed+z-index 会被 top layer 压住，
+// popover 虽能画在上面却点不到（backdrop 抢走命中测试）。
+const hostDialog = document.createElement('dialog');
+hostDialog.style.cssText = 'position:fixed;inset:0;margin:auto;width:320px;height:200px;border:1px solid #999;';
+document.body.appendChild(hostDialog);
+hostDialog.showModal();
+message.info('toast above dialog');
+await wait(350);
+const toastItem = document.querySelector('.vmsg-item');
+assert.ok(toastItem, 'toast is rendered');
+assert.ok(toastItem.parentElement.parentElement === hostDialog, 'toast container lives inside the open dialog');
+const toastRect = toastItem.getBoundingClientRect();
+const toastHit = document.elementFromPoint(toastRect.left + toastRect.width / 2, toastRect.top + toastRect.height / 2);
+assert.ok(toastHit && toastHit.closest('.vmsg-item'), 'toast is hit-testable above the dialog');
+let confirmedInDialog;
+message.confirm('confirm inside dialog?').then(value => { confirmedInDialog = value; });
+await wait(350);
+const overlay = document.querySelector('.vmsg-overlay');
+assert.ok(overlay && overlay.parentElement === hostDialog, 'confirm overlay lives inside the open dialog');
+document.querySelector('.vmsg-btn-confirm').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+await wait(350);
+assert.equal(confirmedInDialog, true, 'confirm button inside dialog works');
+hostDialog.close();
+hostDialog.remove();
+
+// 回归：提示层被挂进「会关闭的 dialog」（如右键菜单 v-dialog）时，
+// 宿主一关闭（原生 dialog 未 open 即 display:none），提示必须迁走，
+// 不能跟着宿主一起消失、直到下次重新打开宿主才露出来。
+const menuDialog = document.createElement('dialog');
+menuDialog.style.cssText = 'position:fixed;inset:0;margin:auto;width:320px;height:200px;border:1px solid #999;';
+document.body.appendChild(menuDialog);
+menuDialog.showModal();
+message.prompt('Rename', 'a.md');
+await wait(350);
+const promptOverlay = document.querySelector('.vmsg-overlay');
+assert.ok(promptOverlay && promptOverlay.parentElement === menuDialog, 'prompt overlay lives inside the open host dialog');
+menuDialog.close();
+await wait(350);
+assert.ok(promptOverlay.isConnected, 'overlay survives the host dialog closing');
+assert.ok(promptOverlay.parentElement !== menuDialog, 'overlay is re-parented out of the closed dialog');
+assert.ok(promptOverlay.classList.contains('show'), 'overlay stays visible after the host closes');
+document.querySelector('.vmsg-btn-cancel').click();
+await wait(350);
+menuDialog.remove();
+
+document.getElementById('result').textContent = 'PASS：打开时的 Enter 不确认；长按不重复触发；Esc/取消不清空；第二次 Enter 只确认一次；输入法回车不提交；模态对话框打开时 toast/确认框盖在上方且可点；宿主 dialog 关闭后提示弹窗不消失。';
+} catch (error) {
+document.getElementById('result').textContent = 'FAIL: ' + error.message;
+console.error(error);
+}
+</script></body></html>

@@ -38,12 +38,12 @@ func serve(cfg *Config) error {
 
 	root := vigo.NewRouter()
 
-	// vhtml 框架运行时资源：/vhtml/vhtml.min.js + src 模块（--src 模式）
-	root.Extend("vhtml", vhtml.FrameworkRouter(cfg.Src))
+	// vhtml 运行时、官方组件与内置介绍页：/v/vhtml.min.js + /v/*.html 组件资源。
+	root.Extend("v", vhtml.FrameworkRouter(cfg.Src))
 	// 兼容 root.html 以 {{.scoped}}/vhtml.min.js（scoped 为空）引用框架的场景
 	root.Get("vhtml.min.js", func(x *vigo.X) {
 		// Keep relative imports (including build chunks) under the runtime router.
-		http.Redirect(x.ResponseWriter(), x.Request, "/vhtml/vhtml.min.js", http.StatusTemporaryRedirect)
+		http.Redirect(x.ResponseWriter(), x.Request, "/v/vhtml.min.js", http.StatusTemporaryRedirect)
 	})
 
 	// live reload
@@ -134,7 +134,7 @@ const builtinRootHTML = `<html>
   <vrouter></vrouter>
 </body>
 <script type="module">
-  import VHTML from "/vhtml/vhtml.min.js"
+  import VHTML from "/v/vhtml.min.js"
   window.$vhtml = new VHTML(document.body, "")
 </script>
 </html>

@@ -1,7 +1,7 @@
 /*
  * dialog_lazy.test.js — v-dialog 懒创建回归
  *
- * 锁定 vhtml-ui 当前 dialog 契约（v0.1.9 起改用原生 <dialog>）：
+ * 锁定官方 dialog 组件契约（原生 <dialog>）：
  * 对话框是组件内的 `<dialog class="v-dialog" v-if="opened">`，不再把 overlay
  * teleport 到 body；打开走 `showModal()`（top layer、焦点圈定、Esc、焦点恢复），
  * 关闭走 `close()`。
@@ -12,16 +12,16 @@
  *   3. 关闭后 dialog 元素保留（keep-alive）但 open 属性移除，body 滚动恢复；重开无重建
  *   4. 宿主销毁时 dialog 关闭并恢复滚动，宿主移除后 DOM 中不再有 dialog
  *
- * dialog.html 从 vhtml-ui 本地检出读盘（fetch 打桩）；文件不存在则跳过。
+ * dialog.html 从本仓 ui/ 读盘（fetch 打桩）；文件不存在则跳过。
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { Window } from 'happy-dom'
 
-const DIALOG_PATH = '/Users/veypi/ivec/vhtml-ui/ui/dialog.html'
+const DIALOG_PATH = '/Users/veypi/ivec/vhtml/ui/dialog.html'
 if (!fs.existsSync(DIALOG_PATH)) {
-  console.log('skip: vhtml-ui checkout not found')
+  console.log('skip: official dialog component not found')
   process.exit(0)
 }
 const dialogHtml = fs.readFileSync(DIALOG_PATH, 'utf8')

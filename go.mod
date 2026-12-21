@@ -4,6 +4,7 @@ go 1.27.0
 
 require (
 	github.com/fsnotify/fsnotify v1.9.0
+	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/veypi/vigo v0.9.0
 )
 

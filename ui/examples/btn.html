@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta name="description" content="Button Component Documentation" />
+  <title>{{ $t('btn.title') }}</title>
+</head>
+
+<body>
+  <div class="v-doc-page">
+    <h1 class="v-doc-title">{{ $t('btn.title') }}</h1>
+    <p class="v-doc-intro">{{ $t('btn.intro') }}</p>
+
+    <h2 class="v-doc-h2">{{ $t('doc.examples') }}</h2>
+
+    <doc-demo :title="$t('btn.ex.basic.title')" :desc="$t('btn.ex.basic.desc')" :code="codeBasic">
+      <div class="v-flex v-gap-sm v-flex-wrap v-items-center">
+        <div vsrc='/btn'>{{ $t('btn.default') }}</div>
+        <div vsrc='/btn' color="danger">{{ $t('btn.destructive') }}</div>
+        <div vsrc='/btn' variant="outline">{{ $t('btn.outline') }}</div>
+        <div vsrc='/btn' variant="ghost">{{ $t('btn.ghost') }}</div>
+        <div vsrc='/btn' color="success">{{ $t('btn.success') }}</div>
+        <div vsrc='/btn' variant="outline" color="warning">{{ $t('btn.warning') }}</div>
+        <div vsrc='/btn' variant="ghost" color="#9333ea">#9333ea</div>
+      </div>
+    </doc-demo>
+
+    <doc-demo :title="$t('btn.ex.size.title')" :desc="$t('btn.ex.size.desc')" :code="codeSize">
+      <div class="v-flex v-gap-sm v-flex-wrap v-items-center">
+        <div vsrc='/btn' size="xxs">XXS</div>
+        <div vsrc='/btn' size="xs">XS</div>
+        <div vsrc='/btn' size="sm">{{ $t('btn.small') }}</div>
+        <div vsrc='/btn'>{{ $t('btn.default') }}</div>
+        <div vsrc='/btn' size="lg">{{ $t('btn.large') }}</div>
+        <div vsrc='/btn' size="xl">XL</div>
+        <div vsrc='/btn' size="xxl">XXL</div>
+      </div>
+    </doc-demo>
+
+    <doc-demo :title="$t('btn.ex.icon.title')" :desc="$t('btn.ex.icon.desc')" :code="codeIcon">
+      <div class="v-flex v-gap-sm v-flex-wrap v-items-center">
+        <div vsrc='/btn'>
+          <svg width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path
+              d="M3 2.5C3 2.22386 3.22386 2 3.5 2H11.5C11.7761 2 12 2.22386 12 2.5V13.5C12 13.6818 11.9014 13.8492 11.7424 13.9373C11.5834 14.0254 11.3891 14.0203 11.235 13.924L7.5 11.5896L3.765 13.924C3.61087 14.0203 3.41659 14.0254 3.25762 13.9373C3.09864 13.8492 3 13.6818 3 13.5V2.5ZM4 3V12.5978L6.97 10.7416C7.29427 10.5389 7.70573 10.5389 8.03 10.7416L11 12.5978V3H4Z"
+              fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"></path>
+          </svg>
+          {{ $t('btn.bookmark') }}
+        </div>
+        <div vsrc='/btn' variant="outline">
+          <svg width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path
+              d="M7.49991 0.876892C3.84222 0.876892 0.877075 3.84204 0.877075 7.49972C0.877075 11.1574 3.84222 14.1226 7.49991 14.1226C11.1576 14.1226 14.1227 11.1574 14.1227 7.49972C14.1227 3.84204 11.1576 0.876892 7.49991 0.876892ZM1.82707 7.49972C1.82707 4.36671 4.36689 1.82689 7.49991 1.82689C10.6329 1.82689 13.1727 4.36671 13.1727 7.49972C13.1727 10.6327 10.6329 13.1726 7.49991 13.1726C4.36689 13.1726 1.82707 10.6327 1.82707 7.49972ZM8.24992 4.49972H6.74992V7.49972H8.24992V4.49972ZM8.24992 8.99972H6.74992V10.4997H8.24992V8.99972Z"
+              fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"></path>
+          </svg>
+          {{ $t('btn.alert') }}
+        </div>
+        <div vsrc='/btn' color="secondary">
+          {{ $t('btn.next') }}
+          <svg width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path
+              d="M6.1584 3.13508C6.35985 2.94621 6.67627 2.95642 6.86514 3.15788L10.6151 7.15788C10.7954 7.3502 10.7954 7.64949 10.6151 7.84182L6.86514 11.8418C6.67627 12.0433 6.35985 12.0535 6.1584 11.8646C5.95694 11.6757 5.94673 11.3593 6.1356 11.1579L9.565 7.49985L6.1356 3.84182C5.94673 3.64036 5.95694 3.32394 6.1584 3.13508Z"
+              fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"></path>
+          </svg>
+        </div>
+        <div vsrc='/btn' icon variant="outline">
+          <svg width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path
+              d="M3 2.5C3 2.22386 3.22386 2 3.5 2H11.5C11.7761 2 12 2.22386 12 2.5V13.5C12 13.6818 11.9014 13.8492 11.7424 13.9373C11.5834 14.0254 11.3891 14.0203 11.235 13.924L7.5 11.5896L3.765 13.924C3.61087 14.0203 3.41659 14.0254 3.25762 13.9373C3.09864 13.8492 3 13.6818 3 13.5V2.5ZM4 3V12.5978L6.97 10.7416C7.29427 10.5389 7.70573 10.5389 8.03 10.7416L11 12.5978V3H4Z"
+              fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"></path>
+          </svg>
+        </div>
+        <div vsrc='/btn' icon size="sm" variant="ghost">
+          <svg width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path
+              d="M1.5 7.5C1.5 7.22386 1.72386 7 2 7H13C13.2761 7 13.5 7.22386 13.5 7.5C13.5 7.77614 13.2761 8 13 8H2C1.72386 8 1.5 7.77614 1.5 7.5Z"
+              fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"></path>
+          </svg>
+        </div>
+      </div>
+    </doc-demo>
+
+    <doc-demo :title="$t('btn.ex.state.title')" :desc="$t('btn.ex.state.desc')" :code="codeState">
+      <div class="v-flex v-gap-sm v-flex-wrap v-items-center">
+        <div vsrc='/btn' :disabled="true">{{ $t('btn.disabled') }}</div>
+        <div vsrc='/btn' variant="outline" :disabled="true">{{ $t('btn.disabled') }}</div>
+        <div vsrc='/btn' :loading="true">{{ $t('btn.loading') }}</div>
+        <div vsrc='/btn' :click="handleAsyncClick">{{ $t('btn.clickToLoad') }}</div>
+      </div>
+    </doc-demo>
+
+    <doc-demo :title="$t('btn.ex.block.title')" :desc="$t('btn.ex.block.desc')" :code="codeBlock">
+      <div style="max-width: 320px;">
+        <div vsrc='/btn' :block="true">{{ $t('btn.blockBtn') }}</div>
+        <div class="v-mt-sm v-flex v-gap-sm v-items-center">
+          <div vsrc='/btn' round>{{ $t('btn.roundBtn') }}</div>
+          <div vsrc='/btn' round icon variant="outline">
+            <svg width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path
+                d="M3 2.5C3 2.22386 3.22386 2 3.5 2H11.5C11.7761 2 12 2.22386 12 2.5V13.5C12 13.6818 11.9014 13.8492 11.7424 13.9373C11.5834 14.0254 11.3891 14.0203 11.235 13.924L7.5 11.5896L3.765 13.924C3.61087 14.0203 3.41659 14.0254 3.25762 13.9373C3.09864 13.8492 3 13.6818 3 13.5V2.5ZM4 3V12.5978L6.97 10.7416C7.29427 10.5389 7.70573 10.5389 8.03 10.7416L11 12.5978V3H4Z"
+                fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"></path>
+            </svg>
+          </div>
+        </div>
+      </div>
+    </doc-demo>
+
+    <h2 class="v-doc-h2">{{ $t('doc.api') }}</h2>
+
+    <doc-api :title="$t('doc.props')" :rows="propRows"></doc-api>
+    <doc-api :title="$t('doc.slots')" :rows="slotRows"></doc-api>
+  </div>
+
+  <script setup>
+    handleAsyncClick = () => {
+      return new Promise(resolve => setTimeout(resolve, 2000));
+    };
+
+    codeBasic = `<div vsrc='/btn'>Default</div>
+<div vsrc='/btn' color="danger">Destructive</div>
+<div vsrc='/btn' variant="outline">Outline</div>
+<div vsrc='/btn' variant="ghost">Ghost</div>
+<div vsrc='/btn' color="success">Success</div>
+<div vsrc='/btn' variant="outline" color="warning">Warning</div>
+<div vsrc='/btn' variant="ghost" color="#9333ea">#9333ea</div>`;
+
+    codeSize = `<div vsrc='/btn' size="xxs">XXS</div>
+<div vsrc='/btn' size="xs">XS</div>
+<div vsrc='/btn' size="sm">Small</div>
+<div vsrc='/btn'>Default</div>
+<div vsrc='/btn' size="lg">Large</div>
+<div vsrc='/btn' size="xl">XL</div>
+<div vsrc='/btn' size="xxl">XXL</div>`;
+
+    codeIcon = `<!-- 图标与文字混排 -->
+<div vsrc='/btn'>
+  <svg ...>...</svg>
+  Bookmark
+</div>
+
+<!-- 纯图标按钮：宽高相等 -->
+<div vsrc='/btn' icon variant="outline">
+  <svg ...>...</svg>
+</div>`;
+
+    codeState = `<!-- 禁用与加载 -->
+<div vsrc='/btn' :disabled="true">Disabled</div>
+<div vsrc='/btn' :loading="true">Loading</div>
+
+<!-- 异步点击：click 返回 Promise 时自动进入 loading -->
+<div vsrc='/btn' :click="handleAsyncClick">Click to Load</div>
+
+<script setup>
+  handleAsyncClick = () => {
+    return new Promise(resolve => setTimeout(resolve, 2000));
+  };
+<\/script>`;
+
+    codeBlock = `<div style="max-width: 320px;">
+  <div vsrc='/btn' :block="true">Block Button</div>
+</div>
+
+<div vsrc='/btn' round>Round</div>
+<div vsrc='/btn' round icon variant="outline">
+  <svg ...>...</svg>
+</div>`;
+
+    propRows = [
+      { name: 'variant', desc: $t('btn.api.variant'), type: "'default' | 'outline' | 'ghost'", default: "'default'" },
+      { name: 'size', desc: $t('btn.api.size'), type: "'xxs' | 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'xxl'", default: "'md'" },
+      { name: 'icon', desc: $t('btn.api.icon'), type: 'boolean', default: 'false' },
+      { name: 'color', desc: $t('btn.api.color'), type: "'primary' | 'secondary' | 'success' | 'danger' | 'warning' | 'info' | CSS 色值", default: "'primary'" },
+      { name: 'type', desc: $t('btn.api.type'), type: "'button' | 'submit' | 'reset'", default: "'button'" },
+      { name: 'block', desc: $t('btn.api.block'), type: 'boolean', default: 'false' },
+      { name: 'round', desc: $t('btn.api.round'), type: 'boolean', default: 'false' },
+      { name: 'disabled', desc: $t('btn.api.disabled'), type: 'boolean', default: 'false' },
+      { name: 'loading', desc: $t('btn.api.loading'), type: 'boolean', default: 'false' },
+      { name: 'click', desc: $t('btn.api.click'), type: '(e) => void | Promise', default: 'null' }
+    ];
+
+    slotRows = [
+      { name: 'default', desc: $t('btn.api.slotDefault'), type: '-', default: '-' }
+    ];
+  </script>
+</body>
+
+</html>

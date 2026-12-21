@@ -276,10 +276,10 @@ export class Page {
    * 树遍历补迁移（接入前脚本零执行，作废零脚本副作用）。
    * 返回 { redirect }（error_redirect 命中）或 { built: true }。
    */
-  async build(runtime, layoutEntry = null) {
+  async build(runtime, layoutEntry = null, prepared = null) {
     let parser
     try {
-      parser = await templateLoader.fetchUI(this.htmlPath, runtime)
+      parser = await (prepared || templateLoader.fetchUI(this.htmlPath, runtime))
     } catch (error) {
       const redirect = this.resolveErrorRedirect(error)
       if (redirect) return { redirect }

@@ -10,25 +10,45 @@ package vhtml
 import (
 	"embed"
 	"io/fs"
+	"net/http"
 	"os"
 	"path"
+	"strconv"
 
 	"github.com/veypi/vigo"
 	"github.com/veypi/vigo/static"
 	"github.com/veypi/vigo/utils"
 )
 
-// FrameworkRouter 返回 vhtml 运行时资源路由，供 vhtml CLI dev server 挂载（如 /vhtml 前缀）：
+// FrameworkRouter 返回 vhtml 运行时与官方组件资源路由，供 CLI 挂载到 /v：
 //
 //	vhtml.min.js   框架入口。srcMode=false → 内嵌 dist 打包版；srcMode=true → src/index.js（模块直读调试）
-//	/{path:*}      dist 分块与依赖；srcMode 另提供 src 目录下的模块文件
+//	/{path:*}      dist 分块、src 模块、ui 官方组件与内置介绍页
 //
-// srcMode 下优先读本地 src/dist，目录不存在时回落内嵌资源。
+// srcMode 下优先读本地 src/dist/ui，目录不存在时回落内嵌资源。
 func FrameworkRouter(srcMode bool) vigo.Router {
 	r := vigo.NewRouter()
-	r.Get("vhtml.min.js", MinJSHandler(srcMode))
-	fsys := frameworkFS(srcMode, utils.CurrentDir(0))
-	r.Get("/{path:*}", vigo.MountHandler(r, static.NewHandler(fsys, static.WithCacheControl("no-cache"))))
+	entryHandler := MinJSHandler(srcMode)
+	r.Get("vhtml.min.js", entryHandler)
+	r.Head("vhtml.min.js", entryHandler)
+	current := utils.CurrentDir(0)
+	if !srcMode {
+		current = ""
+	}
+	fsys := static.NewMultiFS(frameworkFS(srcMode, current), resourceFS(uifs, "ui", current))
+	opts := []static.Option{
+		static.WithCacheControl("no-cache"),
+		static.WithSPA("root.html", nil, func() map[string]any {
+			return map[string]any{"scoped": r.String()}
+		}),
+	}
+	assetHandler := vigo.MountHandler(r, static.NewHandler(fsys, opts...))
+	serve := func(x *vigo.X) {
+		x.Header().Set("vhtml-scoped", r.String())
+		assetHandler(x)
+	}
+	r.Get("/{path:*}", serve)
+	r.Head("/{path:*}", serve)
 	return r
 }
 
@@ -70,6 +90,11 @@ func MinJSHandler(srcMode bool) func(*vigo.X) {
 			return
 		}
 		x.Header().Set("content-type", "text/javascript; charset=utf-8")
+		x.Header().Set("content-length", strconv.Itoa(len(data)))
+		if x.Request.Method == http.MethodHead {
+			x.WriteHeader(http.StatusOK)
+			return
+		}
 		_, _ = x.Write(data)
 	}
 }

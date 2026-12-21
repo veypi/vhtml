@@ -14,7 +14,7 @@ test('native env globals support shared-service guards across nested loads and c
   const environments = {
     '/app': async (mod, all) => {
       contexts.push(all)
-      // AIC loads vhtml-ui before vbase. Its guard must see the service
+      // AIC loads official components before vbase. Its guard must see the service
       // registered by the nested env when that load finishes.
       if (!all.globals.$message) await all.loadModule('v')
       await all.loadModule('vb')

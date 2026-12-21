@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="description" content="Sidebar Component">
+  <title>Sidebar</title>
+</head>
+<style>
+  .v-sidebar {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    border-right: 1px solid var(--v-border-color);
+    transition: width var(--v-transition-base);
+    overflow: hidden;
+    background-color: var(--v-bg-color-secondary);
+    color: var(--v-text-color);
+  }
+
+  .v-sidebar-header {}
+
+  .v-sidebar-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 8px;
+  }
+
+  .v-sidebar-footer {}
+
+  /* Menu Items */
+  .v-menu-item {
+    display: flex;
+    align-items: center;
+    min-height: 34px;
+    padding: 7px 10px;
+    cursor: pointer;
+    color: var(--v-text-color-secondary);
+    transition: background-color var(--v-transition-fast), color var(--v-transition-fast);
+    text-decoration: none;
+    white-space: nowrap;
+    user-select: none;
+    font-size: var(--v-font-size-md);
+    margin: 2px 0;
+    border: 1px solid transparent;
+    border-radius: var(--v-radius-md);
+  }
+
+  .v-menu-item:hover {
+    background-color: var(--v-bg-color-tertiary);
+    color: var(--v-text-color);
+  }
+
+  .v-menu-item.is-active,
+  .v-menu-item[active] {
+    background-color: var(--v-bg-color);
+    border-color: var(--v-border-color);
+    color: var(--v-text-color);
+    font-weight: var(--v-font-weight-medium);
+    box-shadow: var(--v-shadow-sm);
+  }
+
+  .v-menu-icon {
+    width: 18px;
+    height: 18px;
+    margin-right: 10px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .v-menu-label {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .v-menu-arrow {
+    width: 16px;
+    height: 16px;
+    transition: transform var(--v-transition-base);
+  }
+
+  .v-menu-arrow.is-expanded {
+    transform: rotate(180deg);
+  }
+
+  /* Submenu */
+  .v-submenu {
+    overflow: hidden;
+    transition: max-height var(--v-transition-base);
+  }
+
+  .v-submenu .v-menu-item {
+    padding-left: calc(var(--v-spacing-md) + 20px + var(--v-spacing-sm));
+    font-size: var(--v-font-size-sm);
+  }
+
+  /* Collapsed State */
+  .v-sidebar.is-collapsed .v-menu-label,
+  .v-sidebar.is-collapsed .v-menu-arrow,
+  .v-sidebar.is-collapsed .v-sidebar-header span {
+    display: none;
+  }
+
+  .v-sidebar.is-collapsed .v-menu-item {
+    justify-content: center;
+    padding: var(--v-spacing-sm);
+    margin: 2px 4px;
+  }
+
+  .v-sidebar.is-collapsed .v-menu-icon {
+    margin-right: 0;
+  }
+
+  /* Overlay mode (mobile) */
+  .v-sidebar.is-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: var(--v-z-overlay);
+    transform: translateX(-100%);
+    transition: transform var(--v-transition-base);
+    box-shadow: 2px 0 12px rgba(0, 0, 0, 0.15);
+  }
+
+  .v-sidebar.is-overlay.is-open {
+    transform: translateX(0);
+  }
+
+  .v-sidebar-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.4);
+    z-index: calc(var(--v-z-overlay) - 1);
+    opacity: 0;
+    transition: opacity var(--v-transition-base);
+    pointer-events: none;
+  }
+
+  .v-sidebar-overlay.is-open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .v-sidebar-pull-tab {
+    position: fixed;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: calc(var(--v-z-overlay) - 2);
+    width: 32px;
+    height: 110px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    color: var(--v-text-color-secondary);
+    transition: opacity var(--v-transition-base);
+    user-select: none;
+  }
+
+  .v-sidebar-pull-tab:hover {
+    color: var(--v-color-primary);
+  }
+
+  .v-pull-arrow {
+    position: relative;
+    width: 18px;
+    height: 44px;
+  }
+
+  .v-pull-arrow::before,
+  .v-pull-arrow::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    width: 2px;
+    border-radius: 1px;
+    background: currentColor;
+    opacity: 0.45;
+  }
+
+  .v-pull-arrow::before {
+    top: 0;
+    height: 22px;
+    transform: rotate(-15deg);
+  }
+
+  .v-pull-arrow::after {
+    top: 22px;
+    height: 22px;
+    transform: rotate(15deg);
+  }
+
+  .v-sidebar-pull-tab:hover .v-pull-arrow::before,
+  .v-sidebar-pull-tab:hover .v-pull-arrow::after {
+    opacity: 0.7;
+  }
+
+  vslot {
+    display: contents;
+  }
+</style>
+
+<body>
+  <!-- Overlay backdrop (mobile) -->
+  <div v-if="overlay" class="v-sidebar-overlay" :class="open ? 'is-open' : ''" @click="close"></div>
+
+  <!-- Pull tab (mobile, visible when closed) -->
+  <div v-if="overlay && !open" class="v-sidebar-pull-tab" @click="open = true">
+    <div class="v-pull-arrow"></div>
+  </div>
+
+  <div class="v-sidebar"
+    :class="overlay ? (open ? 'is-overlay is-open' : 'is-overlay') : (collapsed ? 'is-collapsed' : '')"
+    :style="{width: overlay ? width : (collapsed ? collapsedWidth : width)}">
+
+    <!-- Header -->
+    <vslot class="v-sidebar-header" name="header">
+    </vslot>
+
+    <!-- Body -->
+    <div class="v-sidebar-body">
+      <div v-for="item in items">
+
+        <!-- Parent Item (Group Header) -->
+        <div v-if="item.children" class="v-menu-item" @click="toggleExpand(item)" :title="collapsed ? item.label : ''">
+          <div class="v-menu-icon" v-if="item.icon" v-html="item.icon"></div>
+          <span class="v-menu-label">{{ item.label }}</span>
+          <svg v-if="!collapsed" class="v-menu-arrow" :class="item.expanded ? 'is-expanded' : ''" viewBox="0 0 24 24"
+            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </div>
+
+        <!-- Leaf Item (Link) -->
+        <a v-else class="v-menu-item" :class="{ 'is-active': isActive(item) }" :href="pathPrefix + item.path"
+          @click="onLeafClick(item, $event)" :title="collapsed ? item.label : ''">
+          <div class="v-menu-icon" v-if="item.icon" v-html="item.icon"></div>
+          <span class="v-menu-label">{{ item.label }}</span>
+        </a>
+
+        <!-- Children -->
+        <div v-if="item.children && !collapsed" class="v-submenu" :style="{maxHeight: item.expanded ? '500px' : '0'}">
+          <a v-for="subItem in item.children" class="v-menu-item" :class="{ 'is-active': isActive(subItem) }"
+            :href="pathPrefix + subItem.path" @click="onLeafClick(subItem, $event)" :title="subItem.label">
+            <div class="v-menu-icon" v-if="subItem.icon" v-html="subItem.icon"></div>
+            <span class="v-menu-label">{{ subItem.label }}</span>
+          </a>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <vslot class="v-sidebar-footer" name="footer">
+    </vslot>
+  </div>
+</body>
+<script setup>
+  items = []; // [{label, icon, path, children, expanded}]
+  collapsed = false;
+  width = '240px';
+  collapsedWidth = '64px';
+  value = null; // 受控当前路径（v:value），非 null 时点击不跳转、仅更新 value
+  pathPrefix = ''; // 链接前缀：'' = 交给所属 vrouter 按路由表空间解析（默认，跨模块也正确）；'@' = 跳过前缀解析，item.path 原样作为绝对路径
+  overlay = false;
+  open = false;
+  mq = null;
+  mqHandler = null;
+
+  toggleExpand = (item) => {
+    item.expanded = !item.expanded;
+  };
+
+  close = () => {open = false;};
+
+  isActive = (item) => {
+    return value !== null && value !== undefined && item.path === value;
+  };
+
+  onLeafClick = (item, e) => {
+    if (value !== null && value !== undefined) {
+      e.preventDefault();
+      value = item.path;
+    }
+    $emit('v-select', item);
+    if (overlay) open = false;
+  };
+</script>
+<script>
+  mq = window.matchMedia('(max-width: 767px)');
+  mqHandler = (e) => {
+    overlay = e.matches;
+    if (!e.matches) open = false;
+  };
+  overlay = mq.matches;
+  mq.addEventListener('change', mqHandler);
+</script>
+<script dispose>
+  mq.removeEventListener('change', mqHandler);
+</script>
+
+</html>

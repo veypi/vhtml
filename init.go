@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"regexp"
 	"sort"
 
 	"github.com/veypi/vigo"
@@ -45,9 +46,9 @@ func embedETags(fsys fs.FS) map[string]string {
 	return out
 }
 
-// manifestVersion 由内容哈希表派生挂载点版本号：同一构建幂等（带版本的 URL
-// 可以长缓存），任意文件内容变化即换号（CDN/浏览器的旧缓存键自然失效）。
-// 经 vhtml-version 响应头交给前端追加 ?__v=；源站不按版本存多份。
+// manifestVersion 由内容哈希表派生挂载点版本号：同一构建幂等，任意文件
+// 内容变化即换号。经 vhtml-version 响应头交给前端追加 ?__v=，用于模块 URL
+// 身份；CDN 可能忽略 query，因此普通路径不能仅凭 __v 获得 immutable。
 func manifestVersion(etags map[string]string) string {
 	keys := make([]string, 0, len(etags))
 	for k := range etags {
@@ -64,6 +65,33 @@ func manifestVersion(etags map[string]string) string {
 	return hex.EncodeToString(h.Sum(nil))[:12]
 }
 
+const (
+	cacheImmutable  = "public, max-age=31536000, immutable"
+	cacheRevalidate = "no-cache"
+)
+
+var contentHashName = regexp.MustCompile(`-[A-Za-z0-9_-]{8,}\.[A-Za-z0-9]+$`)
+
+// contentHashedPath identifies build-generated names whose path already owns a
+// content identity, for example index-D3x7bijn.js. Query parameters add no
+// safety when a CDN ignores them, so only these paths may use immutable.
+func contentHashedPath(urlPath string) bool {
+	return contentHashName.MatchString(path.Base(urlPath))
+}
+
+// moduleCacheControl never assigns immutable from a query token. Ordinary
+// files always revalidate; content-hashed paths are immutable regardless of
+// query. SPA responses retain their independent no-cache override, and debug
+// handlers keep no-store.
+func moduleCacheControl() static.Option {
+	return static.WithCacheControlFunc(func(r *http.Request) string {
+		if contentHashedPath(r.URL.Path) {
+			return cacheImmutable
+		}
+		return cacheRevalidate
+	})
+}
+
 //go:embed ui/*
 var uifs embed.FS
 
@@ -75,13 +103,15 @@ var distfs embed.FS
 
 // 为引用该库的提供vhtml.js静态服务
 // 使用方法:
-// 1. 后端扩充路由 Router.Extend("vhtml",vhtml.Router)
-// 2. 前端引用: <script type="module" key='vhtml' src="/vhtml/vhtml.min.js"></script>
+// 1. 后端扩充路由 Router.Extend("v", vhtml.Router)
+// 2. 前端引用: <script type="module" key="vhtml" src="/v/vhtml.min.js"></script>
 func init() {
 	current := utils.CurrentDir(0)
 	debug := os.Getenv("debug")
 	srcMode := debug != "" && current != ""
-	Router.Get("vhtml.min.js", MinJSHandler(srcMode))
+	entryHandler := MinJSHandler(srcMode)
+	Router.Get("vhtml.min.js", entryHandler)
+	Router.Head("vhtml.min.js", entryHandler)
 	if !srcMode {
 		current = ""
 	}
@@ -95,7 +125,8 @@ func init() {
 	if !srcMode {
 		etags := embedETags(lfs)
 		version = manifestVersion(etags)
-		opts = append(opts, static.WithETagCache(etags))
+		lfs = withModuleManifest(lfs, etags)
+		opts = append(opts, static.WithETagCache(etags), moduleCacheControl(), static.WithSPACacheControl(cacheRevalidate))
 	} else {
 		opts = append(opts, static.WithCacheControl("no-store"))
 	}
@@ -106,7 +137,9 @@ func init() {
 			x.Header().Set("vhtml-version", version)
 		}
 	}
-	Router.Get("/{path:*}", renderEnv, vigo.MountHandler(Router, static.NewHandler(lfs, opts...)))
+	assetHandler := vigo.MountHandler(Router, static.NewHandler(lfs, opts...))
+	Router.Get("/{path:*}", renderEnv, assetHandler)
+	Router.Head("/{path:*}", renderEnv, assetHandler)
 }
 
 // SPAHandler 构建 SPA 壳 handler（root.html 模板 + scoped 注入 + env 响应头 +
@@ -147,7 +180,9 @@ func SpaConfig(router vigo.Router, uiFS embed.FS) (string, []byte, func() map[st
 }
 
 func WrapUI(router vigo.Router, uiFS embed.FS, args ...string) vigo.Router {
-	router.Get("/{path:*}", spaHandler(router, uiFS, utils.CurrentDir(1), args...))
+	handler := spaHandler(router, uiFS, utils.CurrentDir(1), args...)
+	router.Get("/{path:*}", handler)
+	router.Head("/{path:*}", handler)
 	return router
 }
 
@@ -174,9 +209,10 @@ func spaHandler(router vigo.Router, uiFS embed.FS, current string, args ...strin
 		// embed：mtime 恒为零 → 内容哈希 etag（embedETags 注释见函数头）。
 		etags := embedETags(lfs)
 		version = manifestVersion(etags)
+		lfs = withModuleManifest(lfs, etags)
 		fileHandler = static.NewHandler(lfs, static.WithSPA("root.html", nil, func() map[string]any {
 			return map[string]any{"scoped": router.String()}
-		}), static.WithETagCache(etags))
+		}), static.WithETagCache(etags), moduleCacheControl(), static.WithSPACacheControl(cacheRevalidate))
 	}
 	renderEnv := func(x *vigo.X) {
 		x.Header().Set("vhtml-scoped", router.String())

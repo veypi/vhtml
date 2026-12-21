@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="description" content="Dropdown Menu Component">
+  <title>Dropdown</title>
+</head>
+<style>
+  .v-dropdown {
+    display: inline-block;
+    position: relative;
+  }
+
+  .v-dropdown-trigger {
+    display: inline-block;
+    cursor: pointer;
+  }
+
+  .v-dropdown-menu {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    min-width: 160px;
+    padding: 5px;
+    margin-top: var(--v-spacing-xs);
+    background-color: var(--v-bg-color);
+    border: 1px solid var(--v-border-color);
+    border-radius: var(--v-radius-md);
+    box-shadow: var(--v-shadow-lg);
+    z-index: var(--v-z-dropdown);
+    animation: v-dropdown-fade-in 0.2s ease-out;
+    white-space: nowrap;
+  }
+
+  .v-dropdown-menu.is-visible {
+    display: block;
+  }
+
+  .v-dropdown-menu[popover] {
+    inset: auto;
+    margin: 0;
+    overflow: visible;
+  }
+
+  .v-dropdown-menu[popover]:not(:popover-open) {
+    display: none;
+  }
+
+  @supports (anchor-name: --v-dropdown-anchor) {
+    .v-dropdown {
+      anchor-name: --v-dropdown-anchor;
+    }
+
+    .v-dropdown-menu[popover] {
+      position-anchor: --v-dropdown-anchor;
+      position-try-fallbacks: flip-block, flip-inline;
+    }
+
+    .v-dropdown-menu[popover][placement='bottom-start'] {
+      top: calc(anchor(bottom) + var(--v-spacing-xs));
+      left: anchor(left);
+    }
+
+    .v-dropdown-menu[popover][placement='bottom-end'] {
+      top: calc(anchor(bottom) + var(--v-spacing-xs));
+      right: anchor(right);
+    }
+
+    .v-dropdown-menu[popover][placement='top-start'] {
+      bottom: calc(anchor(top) + var(--v-spacing-xs));
+      left: anchor(left);
+    }
+
+    .v-dropdown-menu[popover][placement='top-end'] {
+      bottom: calc(anchor(top) + var(--v-spacing-xs));
+      right: anchor(right);
+    }
+  }
+
+  .v-dropdown-menu[placement^="bottom"] {
+    top: 100%;
+  }
+
+  .v-dropdown-menu[placement^="top"] {
+    top: auto;
+    bottom: 100%;
+    margin-top: 0;
+    margin-bottom: var(--v-spacing-xs);
+  }
+
+  .v-dropdown-menu[placement$="end"] {
+    left: auto;
+    right: 0;
+  }
+
+  @keyframes v-dropdown-fade-in {
+    from {
+      opacity: 0;
+      transform: translateY(-5px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .v-dropdown-item {
+    min-height: 32px;
+    padding: 6px 9px;
+    border-radius: var(--v-radius-sm);
+    font-size: var(--v-font-size-md);
+    color: var(--v-text-color);
+    cursor: pointer;
+    transition: background-color 0.2s;
+    display: flex;
+    align-items: center;
+    gap: var(--v-spacing-sm);
+    text-decoration: none;
+  }
+
+  .v-dropdown-item:hover {
+    background-color: var(--v-bg-color-secondary);
+  }
+
+  .v-dropdown-item.is-disabled {
+    color: var(--v-text-color-disabled);
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+
+  .v-dropdown-item.is-divided {
+    border-top: 1px solid var(--v-border-color);
+    margin-top: 4px;
+    padding-top: 4px;
+  }
+
+  vslot {
+    display: contents;
+  }
+</style>
+
+<body>
+
+  <div class="v-dropdown">
+    <!-- Trigger -->
+    <div class="v-dropdown-trigger" @click="toggle">
+      <vslot></vslot>
+    </div>
+
+    <!-- Menu -->
+    <div class="v-dropdown-menu" :class="{ 'is-visible': visible }" @outerclick='handleClose' @toggle="handleToggle" :placement="placement">
+      <!-- Custom Menu Slot -->
+      <vslot name="menu"></vslot>
+
+      <!-- Generated Items -->
+      <div v-for="item in items" class="v-dropdown-item" :class="computeItemClass(item)" @click="handleItemClick(item)">
+        {{ item.label }}
+      </div>
+    </div>
+  </div>
+</body>
+<script setup>
+  visible = false;
+  nativePopover = false;
+  placement = 'bottom-start'; // bottom-start, bottom-end, top-start, top-end
+  items = []; // Array of { label, value, disabled, divided }
+
+  setVisible = (value) => {
+    visible = value;
+    const menu = $node?.querySelector('.v-dropdown-menu');
+    if (!nativePopover || !menu) return;
+    if (value && !menu.matches(':popover-open')) menu.showPopover();
+    if (!value && menu.matches(':popover-open')) menu.hidePopover();
+  };
+
+  handleToggle = (event) => {
+    visible = event.newState === 'open';
+  };
+
+  toggle = () => {
+    setVisible(!visible);
+  };
+
+  handleClose = () => {
+    if (!nativePopover) setVisible(false);
+  };
+
+  computeItemClass = (item) => {
+    let cls = '';
+    if (item.disabled) cls += ' is-disabled';
+    if (item.divided) cls += ' is-divided';
+    return cls;
+  };
+
+  handleItemClick = (item) => {
+    if (item.disabled) return;
+    $emit('command', item.value !== undefined ? item.value : item);
+    setVisible(false);
+  };
+</script>
+
+<script>
+  const menu = $node.querySelector('.v-dropdown-menu');
+  nativePopover =
+    typeof menu.showPopover === 'function' &&
+    typeof CSS !== 'undefined' &&
+    CSS.supports('anchor-name', '--v-dropdown-anchor');
+  if (nativePopover) menu.setAttribute('popover', 'auto');
+</script>
+
+</html>

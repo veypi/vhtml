@@ -1,0 +1,79 @@
+<!doctype html>
+<html>
+
+<head>
+  <meta name="description" content="Skeleton Component Documentation" />
+  <title>{{ $t('skeleton.title') }}</title>
+</head>
+
+<body>
+  <div class="v-doc-page">
+    <h1 class="v-doc-title">{{ $t('skeleton.title') }}</h1>
+    <p class="v-doc-intro">{{ $t('skeleton.intro') }}</p>
+
+    <h2 class="v-doc-h2">{{ $t('doc.examples') }}</h2>
+
+    <doc-demo :title="$t('skeleton.ex.basic.title')" :desc="$t('skeleton.ex.basic.desc')" :code="codeBasic">
+      <div vsrc="/skeleton"></div>
+    </doc-demo>
+
+    <doc-demo :title="$t('skeleton.ex.avatar.title')" :desc="$t('skeleton.ex.avatar.desc')" :code="codeAvatar">
+      <div class="v-mb-md">
+        <div vsrc="/btn" size="sm" variant="outline" @click="reload">{{ $t('skeleton.reload') }}</div>
+      </div>
+      <div vsrc="/skeleton" :loading="loading" avatar :rows="2">
+        <div class="v-flex v-gap-md v-items-center">
+          <div vsrc="/avatar" name="Alice" size="lg"></div>
+          <div>
+            <div class="v-font-bold">Alice</div>
+            <div class="v-text-secondary v-text-sm">{{ $t('skeleton.loadedContent') }}</div>
+          </div>
+        </div>
+      </div>
+    </doc-demo>
+
+    <h2 class="v-doc-h2">{{ $t('doc.api') }}</h2>
+
+    <doc-api :title="$t('doc.props')" :rows="propRows"></doc-api>
+    <doc-api :title="$t('doc.slots')" :rows="slotRows"></doc-api>
+  </div>
+
+  <script setup>
+    loading = true;
+
+    reload = () => {
+      loading = true;
+      setTimeout(() => { loading = false; }, 1500);
+    };
+
+    reload();
+
+    codeBasic = `<div vsrc="/skeleton"></div>`;
+
+    codeAvatar = `<div vsrc="/skeleton" :loading="loading" avatar :rows="2">
+  <div>真实内容</div>
+</div>
+
+<script setup>
+  loading = true;
+
+  reload = () => {
+    loading = true;
+    setTimeout(() => { loading = false; }, 1500);
+  };
+<\/script>`;
+
+    propRows = [
+      { name: 'loading', desc: $t('skeleton.api.loading'), type: 'boolean', default: 'true' },
+      { name: 'rows', desc: $t('skeleton.api.rows'), type: 'number', default: '3' },
+      { name: 'avatar', desc: $t('skeleton.api.avatar'), type: 'boolean', default: 'false' },
+      { name: 'title', desc: $t('skeleton.api.title'), type: 'boolean', default: 'true' }
+    ];
+
+    slotRows = [
+      { name: 'default', desc: $t('skeleton.api.slotDefault'), type: '-', default: '-' }
+    ];
+  </script>
+</body>
+
+</html>

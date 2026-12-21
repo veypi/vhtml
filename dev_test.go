@@ -55,6 +55,24 @@ func TestFrameworkRouterAssets(t *testing.T) {
 	t.Run("source", func(t *testing.T) { checkRuntimeAssets(t, FrameworkRouter(true), true) })
 }
 
+func TestFrameworkRouterOfficialComponents(t *testing.T) {
+	for _, sourceMode := range []bool{false, true} {
+		root := vigo.NewRouter()
+		root.Extend("v", FrameworkRouter(sourceMode))
+		for _, target := range []string{"/v/btn.html", "/v/page/components.html", "/v/json/form.js", "/v/global.css"} {
+			w := httptest.NewRecorder()
+			r := httptest.NewRequest(http.MethodGet, target, nil)
+			root.ServeHTTP(w, r)
+			if w.Code != http.StatusOK {
+				t.Errorf("source=%v %s: status=%d", sourceMode, target, w.Code)
+			}
+			if got := w.Header().Get("vhtml-scoped"); got != "/v" {
+				t.Errorf("source=%v %s: vhtml-scoped=%q", sourceMode, target, got)
+			}
+		}
+	}
+}
+
 func TestApplicationRouterAssets(t *testing.T) {
 	// Run with and without debug=true to cover the router embedded by AIC.
 	checkRuntimeAssets(t, Router, os.Getenv("debug") != "")

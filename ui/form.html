@@ -1,0 +1,98 @@
+<!doctype html>
+<html>
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="description" content="Form Generator Component">
+  <title>Form</title>
+</head>
+<style>
+  .v-form {
+    display: block;
+    width: 100%;
+  }
+
+  .v-form-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--v-form-cols, 1), 1fr);
+    gap: var(--v-spacing-sm) var(--v-spacing-md);
+  }
+
+  .v-form-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--v-spacing-md);
+    margin-top: var(--v-spacing-lg);
+  }
+
+  vslot {
+    display: contents;
+  }
+</style>
+
+<body>
+  <form class="v-form" :style="{ '--v-form-cols': cols }" @submit.prevent="handleSubmit">
+    <div class="v-form-grid">
+      <div v-for="(item, index) in items" class="v-form-item"
+        :style="item.full ? 'grid-column: 1 / -1;' : (item.span ? 'grid-column: span ' + item.span + ';' : '')">
+        <!-- Dynamic Input Component -->
+        <div vsrc="/input.html" class="v-form-field" :type="item.type || 'text'" :label="item.label || ''"
+          :placeholder="item.placeholder || ''" :required="!!item.required" :disabled="item.disabled || disabled"
+          :readonly="!!item.readonly" :noborder="!!item.noborder" :validate="item.validate || null" :opts="item.opts || {}"
+          :name="item.name" :value="data[item.name]" @update="fieldSetter(item.name)">
+        </div>
+      </div>
+    </div>
+
+    <div class="v-form-actions">
+      <vslot name="actions">
+        <div vsrc="/btn.html" type="submit">{{ $t('form.submit') }}</div>
+        <div vsrc="/btn.html" variant="outline" @click="handleReset">{{ $t('form.reset') }}</div>
+      </vslot>
+    </div>
+  </form>
+</body>
+<script setup>
+  items = []; // Field configurations: [{name, type, label, span, full, ...}]
+  data = {};  // Form data object (v:data)
+  cols = 1;   // Grid columns
+  disabled = false;
+  snapshot = null;
+
+  fieldSetter = (name) => (value) => { data[name] = value; }
+
+  validateAll = () => {
+    let allValid = true;
+    $node.querySelectorAll('.v-form-field').forEach(el => {
+      if (el.$data && el.$data.validateField) {
+        const r = el.$data.validateField();
+        if (!r.valid) allValid = false;
+      }
+    });
+    return allValid;
+  }
+
+  handleSubmit = () => {
+    if (validateAll()) {
+      $emit('v-submit', data);
+    }
+  }
+
+  handleReset = () => {
+    if (snapshot) {
+      data = JSON.parse(JSON.stringify(snapshot));
+    }
+    // 清理各字段错误状态
+    $node.querySelectorAll('.v-form-field').forEach(el => {
+      if (el.$data) el.$data.errorMsg = '';
+    });
+    $emit('v-reset');
+  }
+</script>
+<script>
+  // 挂载后捕获初始数据快照，供 reset 恢复
+  snapshot = JSON.parse(JSON.stringify(data || {}));
+</script>
+
+</html>

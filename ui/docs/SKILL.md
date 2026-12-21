@@ -29,7 +29,7 @@ Custom tags map to HTML files by kebab path:
 <agent-list></agent-list>     → /agent/list.html
 ```
 
-**Custom components do not support self-closing syntax.** This applies to every vhtml custom component, not only vhtml-ui: write `<user-card></user-card>` and `<v-input></v-input>`, never `<user-card />` or `<v-input />`. Self-closing custom tags may consume or suppress following siblings; `vhtml check` can miss this, so inspect the rendered component structure as well.
+**Custom components do not support self-closing syntax.** This applies to every vhtml custom component, not only the official components: write `<user-card></user-card>` and `<v-input></v-input>`, never `<user-card />` or `<v-input />`. Self-closing custom tags may consume or suppress following siblings; `vhtml check` can miss this, so inspect the rendered component structure as well.
 
 Component file shape:
 
@@ -384,14 +384,14 @@ export default async ($mod, manager) => {
 `templateLoader` (from the vhtml runtime) keeps per-URL template descriptors and per-module contexts. A module that changed on disk can be invalidated at runtime without a full page reload:
 
 ```js
-import { templateLoader } from '/vhtml/src/loader.js'   // or: window.$vhtml.templateLoader
+import { templateLoader } from '/v/loader.js'   // or: window.$vhtml.templateLoader
 
 templateLoader.clearScoped('/skills/local/mypkg')   // drop caches whose URL/scoped starts with the prefix
 templateLoader.clear()                              // drop everything (login / user switch)
 ```
 
 - `clearScoped(prefix)` purges: template descriptors + in-flight fetches under the prefix, injected `<style vref>` nodes under the prefix, and module contexts/aliases registered for matching scopes (`prefix` exactly, or `prefix/…`; `/a` never collides with `/a2`). An absolute-URL prefix targets that origin; a file-level prefix (`…/x.html`) also matches descriptor-level keys (`…/x`); an empty prefix matches everything. `clearScoped(prefix, { keepLive: true })` narrows the purge to descriptors + in-flight fetches + the import epoch, preserving module contexts and `<style vref>` nodes — use it for scopes with live holders (e.g. the root module, where long-lived layout instances registered services like `$os` on the root context and live pages own the style nodes; a full purge breaks services and unstyles the whole app). Styles survive correctly because the dedup key is content-addressed (`vref::cssText`): changed CSS injects a fresh node that wins by order, unchanged CSS dedup-hits; the only residue is a rule deleted from the new CSS still lingering in the old node. Don't use `keepLive` for scopes whose page tree is fully disposed (skill reload) — those need the context drop so `env.js` re-runs and reloads langs/config.
-- Prefer the instance ref (`window.$vhtml.templateLoader`) when the host page runs the bundled build — a direct `/vhtml/src/loader.js` import creates a second, independent loader instance in production.
+- Prefer the instance ref (`window.$vhtml.templateLoader`) when the host page runs the bundled build — a direct `/v/loader.js` import creates a second, independent loader instance in production.
 - `scopeOf(url, runtime)` returns the cached descriptor's module root or null. It uses the same canonical absolute resource key as `fetchUI`; pass the fetch initiator's runtime or an already-resolved absolute URL. No bare-path fallback is performed. Reload flows can call `clearScoped(scopeOf(pageHtml, viewRuntime) ?? pageHtml)`.
 - Semantics = **invalidation, not HMR**: instances and router-cached pages that are already alive keep running the old code; everything loaded afterwards builds from fresh sources. `reload` = `clearScoped` + revisit the route (page cache rebuild).
 - Not purged, by design: `compile.js` / `source-cache.js` entries (content-addressed — a changed file naturally misses and recompiles) and head `<script>`/`<link>` nodes (URL-addressed; the browser already caches them by URL).

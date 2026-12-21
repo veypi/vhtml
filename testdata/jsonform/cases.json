@@ -1,0 +1,151 @@
+[
+  {
+    "name": "false zero and empty string are present",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "count", "text"],
+      "properties": {
+        "enabled": {"type": "boolean", "default": true},
+        "count": {"type": "integer", "default": 10},
+        "text": {"type": "string", "default": "fallback"}
+      }
+    },
+    "input": {"enabled": false, "count": 0, "text": ""},
+    "options": {"materialize_defaults": true},
+    "expected": {"enabled": false, "count": 0, "text": ""}
+  },
+  {
+    "name": "defaults fill only absent fields recursively",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "name": {"type": "string", "default": "demo"},
+        "nested": {
+          "type": "object",
+          "properties": {
+            "enabled": {"type": "boolean", "default": false},
+            "count": {"type": "integer", "default": 2}
+          }
+        }
+      }
+    },
+    "input": {"nested": {"count": 0}},
+    "options": {"materialize_defaults": true},
+    "expected": {"name": "demo", "nested": {"enabled": false, "count": 0}}
+  },
+  {
+    "name": "defaults can remain annotations",
+    "schema": {
+      "type": "object",
+      "properties": {"name": {"type": "string", "default": "demo"}}
+    },
+    "input": {},
+    "options": {"materialize_defaults": false},
+    "expected": {}
+  },
+  {
+    "name": "null follows declared type",
+    "schema": {
+      "type": "object",
+      "properties": {"value": {"type": ["string", "null"]}}
+    },
+    "input": {"value": null},
+    "expected": {"value": null}
+  },
+  {
+    "name": "null is not a string",
+    "schema": {
+      "type": "object",
+      "properties": {"value": {"type": "string"}}
+    },
+    "input": {"value": null},
+    "errors": [{"path": "/value", "code": "type"}]
+  },
+  {
+    "name": "additional properties are rejected at their paths",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"known": {"type": "string"}}
+    },
+    "input": {"unknown/a": 1},
+    "errors": [{"path": "/unknown~1a", "code": "additionalProperties"}]
+  },
+  {
+    "name": "enum uses typed equality",
+    "schema": {
+      "type": "object",
+      "properties": {"mode": {"type": "string", "enum": ["ws", "webhook"]}}
+    },
+    "input": {"mode": "invalid"},
+    "errors": [{"path": "/mode", "code": "enum"}]
+  },
+  {
+    "name": "numeric bounds",
+    "schema": {
+      "type": "object",
+      "properties": {"count": {"type": "integer", "minimum": 1}}
+    },
+    "input": {"count": 0},
+    "errors": [{"path": "/count", "code": "minimum"}]
+  },
+  {
+    "name": "integer rejects a fraction",
+    "schema": {
+      "type": "object",
+      "properties": {"count": {"type": "integer"}}
+    },
+    "input": {"count": 1.5},
+    "errors": [{"path": "/count", "code": "type"}]
+  },
+  {
+    "name": "conditional required",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "mode": {"type": "string", "default": "ws", "enum": ["ws", "webhook"]},
+        "token": {"type": "string"}
+      },
+      "allOf": [{
+        "if": {
+          "properties": {"mode": {"const": "webhook"}},
+          "required": ["mode"]
+        },
+        "then": {"required": ["token"]}
+      }]
+    },
+    "input": {"mode": "webhook"},
+    "errors": [{"path": "/token", "code": "required"}]
+  },
+  {
+    "name": "conditional required accepts a present empty string",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "mode": {"type": "string"},
+        "token": {"type": "string"}
+      },
+      "allOf": [{
+        "if": {
+          "properties": {"mode": {"const": "webhook"}},
+          "required": ["mode"]
+        },
+        "then": {"required": ["token"]}
+      }]
+    },
+    "input": {"mode": "webhook", "token": ""},
+    "expected": {"mode": "webhook", "token": ""}
+  },
+  {
+    "name": "array item validation",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "tags": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "input": {"tags": ["ok", 1]},
+    "errors": [{"path": "/tags/1", "code": "type"}]
+  }
+]

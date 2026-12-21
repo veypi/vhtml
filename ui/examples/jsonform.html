@@ -1,0 +1,160 @@
+<!doctype html>
+<html>
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="description" content="JSON Form Component Documentation">
+  <title>{{ $t('jsonform.title') }}</title>
+</head>
+<style>
+  .demo-result {
+    margin-top: var(--v-spacing-lg);
+    padding: var(--v-spacing-md);
+    background: var(--v-bg-color-secondary);
+    border-radius: var(--v-radius-md);
+  }
+
+  .demo-result pre {
+    margin: 0;
+    color: var(--v-text-color-secondary);
+    font-size: 12px;
+    white-space: pre-wrap;
+  }
+
+  .demo-actions {
+    margin-top: var(--v-spacing-md);
+  }
+</style>
+
+<body>
+  <div class="v-doc-page">
+    <h1 class="v-doc-title">{{ $t('jsonform.title') }}</h1>
+    <p class="v-doc-intro">{{ $t('jsonform.intro') }}</p>
+
+    <h2 class="v-doc-h2">{{ $t('doc.examples') }}</h2>
+    <doc-demo :title="$t('jsonform.ex.basic.title')" :desc="$t('jsonform.ex.basic.desc')" :code="codeBasic">
+      <div vsrc="/json/form" ref="jsonForm" :schema="formSchema" :ui-schema="formUI" v:value="formData"></div>
+      <div class="demo-actions">
+        <div vsrc="/btn.html" @click="submit">{{ $t('jsonform.submit') }}</div>
+      </div>
+      <div class="demo-result">
+        <pre>{{ JSON.stringify(formData, null, 2) }}</pre>
+      </div>
+    </doc-demo>
+
+    <h2 class="v-doc-h2">{{ $t('doc.api') }}</h2>
+    <doc-api :title="$t('doc.props')" :rows="propRows"></doc-api>
+    <doc-api :title="$t('jsonform.methods')" :rows="methodRows"></doc-api>
+  </div>
+
+  <script setup>
+    formData = { enabled: false }
+    formSchema = {
+      type: 'object',
+      additionalProperties: false,
+      required: ['mode'],
+      properties: {
+        mode: {
+          type: 'string',
+          title: '接入模式',
+          default: 'ws',
+          enum: ['ws', 'webhook'],
+        },
+        token: {
+          type: 'string',
+          title: '事件令牌',
+          writeOnly: true,
+        },
+        enabled: {
+          type: 'boolean',
+          title: '启用',
+          default: true,
+        },
+        max_text_len: {
+          type: 'integer',
+          title: '单条文本上限',
+          default: 2000,
+          minimum: 1,
+        },
+        headers: {
+          type: 'object',
+          title: '请求头',
+          default: {},
+        },
+      },
+      allOf: [{
+        if: {
+          properties: { mode: { const: 'webhook' } },
+          required: ['mode'],
+        },
+        then: { required: ['token'] },
+      }],
+    }
+    formUI = {
+      order: ['mode', 'token', 'enabled', 'max_text_len', 'headers'],
+      fields: {
+        mode: {
+          widget: 'select',
+          title_key: '_jsonform.demo.mode',
+          option_labels: { ws: '长连接', webhook: 'Webhook' },
+        },
+        token: {
+          title_key: '_jsonform.demo.token',
+          description_key: '_jsonform.demo.tokenHint',
+          show_if: { name: 'mode', equals: 'webhook' },
+        },
+        enabled: { title_key: '_jsonform.demo.enabled' },
+        max_text_len: { title_key: '_jsonform.demo.maxTextLen', advanced: true },
+        headers: { title_key: '_jsonform.demo.headers', advanced: true },
+      },
+    }
+
+    submit = () => {
+      const result = $refs.jsonForm?.$data.validate()
+      if (!result?.valid) return
+      $message.success($t('jsonform.submitSuccess'))
+    }
+
+    codeBasic = `<div vsrc="/json/form" ref="form" :schema="schema"
+  :ui-schema="uiSchema" v:value="value"></div>
+<div vsrc="/btn.html" @click="save">Save</div>
+
+<script setup>
+  value = {}
+  schema = {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      mode: { type: 'string', default: 'ws', enum: ['ws', 'webhook'] },
+      token: { type: 'string', writeOnly: true },
+    },
+    allOf: [{
+      if: { properties: { mode: { const: 'webhook' } }, required: ['mode'] },
+      then: { required: ['token'] },
+    }],
+  }
+  uiSchema = {
+    fields: {
+      token: { show_if: { name: 'mode', equals: 'webhook' } },
+    },
+  }
+  save = () => {
+    const result = $refs.form.$data.validate()
+    if (result.valid) console.log(result.value)
+  }
+<\/script>`
+
+    propRows = [
+      { name: 'schema', desc: $t('jsonform.api.schema'), type: 'object', default: '-' },
+      { name: 'ui-schema', desc: $t('jsonform.api.uiSchema'), type: 'object', default: '{}' },
+      { name: 'value', desc: $t('jsonform.api.value'), type: 'object', default: '{}' },
+      { name: 'readonly', desc: $t('jsonform.api.readonly'), type: 'boolean', default: 'false' },
+      { name: 'disabled', desc: $t('jsonform.api.disabled'), type: 'boolean', default: 'false' },
+    ]
+    methodRows = [
+      { name: 'validate()', desc: $t('jsonform.api.validate'), type: '{valid, value, errors}', default: '-' },
+    ]
+  </script>
+</body>
+
+</html>

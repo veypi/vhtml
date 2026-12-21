@@ -145,6 +145,9 @@ test('模板装载：已知版本带 __v；跨模块首次接触带 nonce，其�
   const scopedOf = (url) => '/' + url.pathname.split('/')[1]
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input))
+    if (url.pathname.endsWith('/manifest.json')) {
+      return new Response('', { status: 404 })
+    }
     requests.push({ href: url.href, cache: init?.cache })
     const headers = { 'vhtml-scoped': scopedOf(url), 'vhtml-version': 'v1' }
     if (url.pathname.endsWith('/env.js'))

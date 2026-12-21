@@ -40,7 +40,8 @@ test('header-defined module executes env, setup, bindings and events in one isol
     await flush()
     assert.equal(host.querySelector('button').textContent, '41')
     assert.equal(host.querySelectorAll('li')[1], first)
-    assert.equal(calls.length, 2)
+    assert.equal(calls.filter(call => !new URL(call.url).pathname.endsWith('/manifest.json')).length, 2)
+    assert.equal(calls.filter(call => new URL(call.url).pathname.endsWith('/manifest.json')).length, 1)
     instanceOf(host).scope.dispose(host)
   } finally { if (mod) moduleRecord(mod).execution.dispose(); host.remove(); globalThis.fetch = originalFetch }
 })
