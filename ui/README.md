@@ -152,7 +152,7 @@ vhtml 有两类事件，**父组件拿参数的方式不一样**：
 
 ## Input 输入框
 
-统一的输入组件，支持 text、password、number 等基础类型，以及 select、checkbox、radio、switch、slider、range、file 等复合类型。基础输入通过 `opts.autocomplete` 开启浏览器自动填充；用户交互后按 `:user-invalid` / `:user-valid` 显示原生校验状态，textarea 在支持的浏览器中通过 `field-sizing: content` 随内容增高。
+统一的输入组件，支持 text、password、number 等基础类型，以及 select、checkbox、radio、switch、slider、range、file 等复合类型。基础输入通过 `opts.autocomplete` 开启浏览器自动填充；用户交互后按 `:user-invalid` / `:user-valid` 显示原生校验状态，textarea 按 `opts.rows`（默认 3）显示行数并支持纵向拖拽调整，长单行文本受容器宽度约束自动折行。
 
 ### 基础用法 (Text/Password/Number/Textarea)
 

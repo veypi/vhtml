@@ -110,7 +110,7 @@
       <div v-else-if='type==="textarea"' class="v-input-wrapper" :class="wrapperClass">
         <textarea class="v-input__inner" :value="value" :placeholder="placeholder" :disabled="disabled"
           :required='required' :readonly="readonly" :name="name" :autocomplete="opts?.autocomplete" @input="handleInput" @blur="handleBlur" @focus="handleFocus"
-          :rows="opts?.rows || 3" style="resize: vertical; field-sizing: content;"></textarea>
+          :rows="opts?.rows || 3" style="resize: vertical; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; overflow-wrap: anywhere;"></textarea>
       </div>
 
       <!-- Delegated Controls -->
