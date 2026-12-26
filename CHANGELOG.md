@@ -1,6 +1,6 @@
 # 更新日志
 
-## [Unreleased]
+## [0.14.1] - 2026-12-27
 
 - **资源缓存策略收紧（不依赖 query 做长缓存）**：普通路径（包括带 `?__v=` 的模块 URL）改为 `Cache-Control: no-cache` + ETag 重验证；只有文件名自带内容哈希的构建产物（如 `index-XXXXXXXX.js`）按路径给 `public, max-age=31536000, immutable`；SPA 壳（含目录请求回退到壳）独立 `no-cache`；304 响应同样携带 `Cache-Control` 与 `ETag`。`vhtml.Router`、`WrapUI` 与 CLI `FrameworkRouter` 注册 GET 对应的 HEAD 路由，`vhtml.min.js` 的 HEAD 返回 Content-Length 且无 body，HEAD 与 GET 的缓存/验证头一致。依赖 vigo `static.WithCacheControlFunc` / `WithSPACacheControl`。
 
@@ -13,6 +13,12 @@
 - **可选 manifest 依赖预载**：模块以静态 `manifest.json`（schema 1）opt-in，embed 启动时扫描 JS 与 HTML setup 的静态 import，在同一 URL 返回依赖提示；客户端并行获取 manifest 与原有 env 探测，对普通模块的 env/routes/模板 setup 图做去重、限额的 `modulepreload`，不提前执行或改变生命周期。缺失、超时、坏数据均回退原加载树；unsafe 不走宿主 DOM 预载。新增 Go/JS 回归、50 模块可控 RTT benchmark 与真实 UI 扫描 benchmark。
 
 - **CLI 版本号与 package.json 对齐**：`cli/vhtml/main.go` 的 version 此前停在 v0.10.1（package.json 已是 0.14.0），改为 v0.14.0。
+
+- **Textarea 固定行数与长单行折行**：`ui/input.html` 的 textarea 移除 `field-sizing: content`，默认按 `opts.rows=3` 显示并允许纵向拖拽；补 `width/max-width/min-width/box-sizing/overflow-wrap` 约束，避免长单行撑宽布局。组件 README 同步。
+
+- **框架手册与技能发布镜像合并**：以 `ui/docs/SKILL.md` 为唯一上游，补齐 `back`/`canGoBack`、v-html 消毒、parked 路由、View Transition、链接预取、i18n 偏好订阅与渲染调度等现行能力，同时并入技能版已有的 `templateRef`/alias 校验辅助和 slot fragment 安全约束；`aic-skills/vhtml/SKILL.md` 改为整文件镜像并可用 `cmp` 核对。
+
+- **原生 `select` 的 `v:value` 在 `option v-for` 异步重建后保持选中值**：`src/utils.js` 的 select 分支原先只把写 DOM 副作用放在单参 watcher 里，绑定值不变时 `options` 行销毁重建后选中项会被浏览器重置；现拆为双参 `getValue` + 回写回调（多选数组浅拷贝以跟踪原地增删），并用 `MutationObserver`（随组件 scope 自动断开）监听 option 子树与 `value` 属性变化重放选中态。新增 `test/vvalue_select.test.js` 3 例（异步整体替换、绑定先于异步选项到达、多选原地 push 与选项重建），`dist/` 已重建。
 
 ## [0.14.0] - 2026-12-17
 
