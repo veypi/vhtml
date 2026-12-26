@@ -238,9 +238,8 @@ function BindInputDomValue(dom, bind, watch, scope) {
 
     // 下拉选择框
     case 'select-one':
-    case 'select-multiple':
-      bindWatch(() => {
-        let newValue = getValue()
+    case 'select-multiple': {
+      const applyValue = (newValue) => {
         if (element.multiple) {
           const values = Array.isArray(newValue) ? newValue : []
           for (let i = 0; i < element.options.length; i++) {
@@ -249,9 +248,36 @@ function BindInputDomValue(dom, bind, watch, scope) {
             )
           }
         } else {
-          element.value = newValue || ''
+          element.value = newValue == null ? '' : newValue
         }
-      })
+      }
+      // 回调与求值分离：值变化或 option v-for 重建后都重放当前值。
+      // 数组拷贝用于跟踪多选数组原地增删，避免引用不变被变更门控吞掉。
+      bindWatch(
+        () => {
+          const value = getValue()
+          return Array.isArray(value) ? [...value] : value
+        },
+        applyValue
+      )
+      // option v-for 异步重建不会改动绑定值本身；监听 option 子树/值变化后重放选中态。
+      // 只写 selected/value 属性、不写内容属性，因此不会反向触发本观察器。
+      if (scope?.addCleanup && typeof MutationObserver === 'function') {
+        let disposed = false
+        const observer = new MutationObserver(() => {
+          if (!disposed) applyValue(getValue())
+        })
+        observer.observe(element, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['value'],
+        })
+        scope.addCleanup(() => {
+          disposed = true
+          observer.disconnect()
+        })
+      }
       // 监听变化
       bindEvent('change', function () {
         if (this.multiple) {
@@ -269,6 +295,7 @@ function BindInputDomValue(dom, bind, watch, scope) {
         }
       })
       break
+    }
 
     default:
       console.warn(
