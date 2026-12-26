@@ -1,6 +1,6 @@
 # vhtml 工程约定
 
-面向在本仓工作的开发者与 AI 代理。框架用法见 [SKILL.md](SKILL.md) 与 `docs/`。
+面向在本仓工作的开发者与 AI 代理。框架用法见 [SKILL.md](ui/docs/SKILL.md) 与 `docs/`。
 
 ## 分支与发版流程
 
@@ -20,6 +20,12 @@
 - `ui/page/` 是 vhtml 与官方组件的内置介绍页，`ui/examples/` 是组件示例，`ui/README.md` 维护组件 Props / Events / Slots。
 - 修改组件时同步更新对应示例、组件文档与 `ui/langs.json`；翻译只走 `vhtml i18n add/scan` 管道。
 - 组件保持纯静态 HTML/JS，不侵入 `src/` 运行时，也不把组件打进 `vhtml.min.js`。
+
+## 手册镜像
+
+- `ui/docs/SKILL.md` 是框架手册上游；`../aic-skills/vhtml/SKILL.md` 是它的整文件发布镜像，
+  包括 frontmatter，不在技能仓单独维护另一套内容。
+- 修改后同步整文件，并运行 `cmp ui/docs/SKILL.md ../aic-skills/vhtml/SKILL.md` 核对。
 
 ## 构建产物
 
