@@ -40,7 +40,7 @@ func main() {
 		return runInit(dir)
 	}
 
-	cmdCheck := cmd.SubCommand("check", "静态检查模板：表达式语法 / 指令拼写 / vslot 配对 / 标签结构（需 node，检查语义复用运行时编译核）").AllowArgs()
+	cmdCheck := cmd.SubCommand("check", "静态检查模板：表达式语法 / 指令拼写 / vslot 配对 / 标签结构（内嵌 goja 运行编译核，无需 node）").AllowArgs()
 	checkCfg := &checkOpts{}
 	cmdCheck.AutoRegister(checkCfg)
 	cmdCheck.Command = func() error { return runCheck(cmdCheck, checkCfg) }
@@ -53,6 +53,10 @@ func main() {
 		os.Exit(2)
 	}
 	if err := cmd.Run(); err != nil {
+		var ec exitCodeError
+		if errors.As(err, &ec) {
+			os.Exit(ec.code)
+		}
 		logv.Warn().Msg(err.Error())
 		os.Exit(1)
 	}

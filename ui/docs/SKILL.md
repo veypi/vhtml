@@ -544,7 +544,15 @@ Key scanning via CLI:
 
 ```bash
 vhtml i18n scan                    # scan, clean up, report missing keys
+vhtml i18n scan --dry-run          # report only — never writes the translation file
 vhtml i18n add -json '{"zh-CN":{"k":"v"},"en-US":{"k":"v"}}'
+```
+
+`scan` and `add` both rewrite the translation file (`{ui}/langs.json` by default, override with `-output`), so they need write access to that path. Use `--dry-run` for read-only audits — for example skill packages on the cloud, where `/skills/{id}` is read-only without a grant:
+
+```bash
+vhtml check /skills/{id}/ui
+vhtml i18n scan -ui /skills/{id}/ui --dry-run
 ```
 
 ### Reserved keys (`_` prefix)
@@ -563,16 +571,18 @@ To embed a third-party WC, keep it **outside vhtml's compilation scope** and han
 
 ## Tooling: `vhtml check`
 
-Static template check for AI-written-UI workflows. Every candidate expression in the template is compiled for verification only — nothing is executed, zero side effects. Requires Node.js; when Node is unavailable the command fails explicitly (exit `2`), never a silent pass.
+Static template check for AI-written-UI workflows. Every candidate expression in the template is compiled for verification only — nothing is executed, zero side effects. The checker runs in-process on an embedded goja VM with the same compile core as the runtime — no Node.js, no local Go toolchain, no `src/compile.js` on disk (the old `VHTML_COMPILE_CORE` convention is gone). In cloud and host exec `vhtml` is a built-in virtual command whose file access goes through the sandbox FS; `vhtml serve` is local-CLI only. A tool failure is always explicit (exit `2`), never a silent pass.
 
 ```bash
 vhtml check [path...]            # default "."; skips node_modules/dist/.git, collects *.html
 vhtml check --json               # findings as a JSON array (agent consumption)
 ```
 
+Paths may be local directories or sandbox paths — e.g. `vhtml check /skills/{id}/ui` in cloud exec.
+
 **Input scope:** `*.html` templates only — `.js` files are not supported inputs (JS comments are not masked, so a `<tag>`-shaped literal inside a comment is reported as a structure finding). Config/env JS is covered indirectly via the `<script>` blocks of HTML files.
 
-**Exit codes (stable contract):** `0` = no findings; `1` = findings (E or W); `2` = tool failure (e.g. Node.js missing) — explicit error, never silent pass.
+**Exit codes (stable contract):** `0` = no findings; `1` = findings (E or W); `2` = tool failure (checker failed to load, timeout, cancelled context) — explicit error, never silent pass.
 
 **Output (text):** `<file>:<line>:<col> [E|W] <kind>: <message>`; JSON: `[{file,line,col,severity,kind,message}]`.
 

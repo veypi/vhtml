@@ -31,3 +31,8 @@
 
 `dist/` 是已跟踪的构建产物：改 `src/` 后必须重新构建并一并提交（`npm run build`），
 否则消费方拿到的仍是旧运行时。哈希文件名会随内容变化，提交时包含新增与删除两侧。
+
+`toolkit/check.bundle.js` 同样是已跟踪产物：`toolkit/` 是 vhtml 工具面（`vhtml check` /
+`vhtml i18n`）的纯 Go 库形态，宿主（aic-pod / aic 的 vsh 虚拟命令）直接 import 它。
+改 `toolkit/js/*.mjs` 或 `src/compile.js` 后必须重跑 `npm run build:toolkit` 并提交 bundle，
+再跑 `go test ./toolkit/...`；不要手改 bundle。

@@ -1,20 +1,19 @@
 //
 // i18n.go
 // Copyright (C) 2026 veypi <i@veypi.com>
-//
 // Distributed under terms of the MIT license.
 //
 
 // Package i18n 提供 vhtml CLI 的国际化管理子命令（scan/add）。
+//
+// 逻辑本体在 github.com/veypi/vhtml/toolkit（纯函数 + FileSystem 抽象 + io.Writer 输出）；
+// 本包只负责 flag 解析、配置装配与进程文件系统适配（toolkit.OSFS）。
 package i18n
 
 import (
-	"encoding/json"
-	"fmt"
-	"os"
 	"path/filepath"
-	"strings"
 
+	"github.com/veypi/vhtml/toolkit"
 	"github.com/veypi/vigo/flags"
 )
 
@@ -122,169 +121,21 @@ func GetConfig() *runtimeConfig {
 	}
 }
 
-// LoadTranslations 加载翻译文件
-func LoadTranslations(outputPath string) (map[string]map[string]interface{}, error) {
-	data, err := os.ReadFile(outputPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return make(map[string]map[string]interface{}), nil
-		}
-		return nil, err
+// toolkitOptions 把当前 flag 配置映射成 toolkit.I18nOptions。
+func toolkitOptions(verbose, autoRemove, dryRun bool) toolkit.I18nOptions {
+	c := GetConfig()
+	return toolkit.I18nOptions{
+		Entry:           c.Entry,
+		Output:          c.Output,
+		Languages:       c.Languages,
+		DefaultLanguage: c.DefaultLanguage,
+		Include:         c.Scan.Include,
+		Exclude:         c.Scan.Exclude,
+		Pattern:         c.Scan.Pattern,
+		Indent:          c.Format.Indent,
+		SortKeys:        c.Format.SortKeys,
+		Verbose:         verbose,
+		AutoRemove:      autoRemove,
+		DryRun:          dryRun,
 	}
-
-	var translations map[string]map[string]interface{}
-	if err := json.Unmarshal(data, &translations); err != nil {
-		return nil, fmt.Errorf("解析翻译文件失败: %w", err)
-	}
-
-	return translations, nil
-}
-
-// SaveTranslations 保存翻译文件
-func SaveTranslations(outputPath string, translations map[string]map[string]interface{}, format FormatConfig, defaultLanguage string) error {
-	if format.SortKeys {
-		translations = sortTranslationKeysFlat(translations, defaultLanguage)
-	}
-
-	data, err := marshalTranslationsOrdered(translations, format.Indent, defaultLanguage)
-	if err != nil {
-		return err
-	}
-
-	// 确保目录存在
-	dir := filepath.Dir(outputPath)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-
-	return os.WriteFile(outputPath, data, 0o644)
-}
-
-// marshalTranslationsOrdered 按固定语言顺序序列化 JSON，defaultLanguage 需要传入
-func marshalTranslationsOrdered(translations map[string]map[string]interface{}, indent int, defaultLanguage string) ([]byte, error) {
-	space := strings.Repeat(" ", indent)
-	var b strings.Builder
-	b.WriteString("{\n")
-
-	// 构建有序语言列表：defaultLanguage 排第一，其余按字母序
-	langs := make([]string, 0, len(translations))
-	if _, ok := translations[defaultLanguage]; ok {
-		langs = append(langs, defaultLanguage)
-	}
-	otherLangs := make([]string, 0, len(translations))
-	for lang := range translations {
-		if lang != defaultLanguage {
-			otherLangs = append(otherLangs, lang)
-		}
-	}
-	for i := 0; i < len(otherLangs); i++ {
-		for j := i + 1; j < len(otherLangs); j++ {
-			if otherLangs[i] > otherLangs[j] {
-				otherLangs[i], otherLangs[j] = otherLangs[j], otherLangs[i]
-			}
-		}
-	}
-	langs = append(langs, otherLangs...)
-
-	for i, lang := range langs {
-		b.WriteString(space)
-		b.WriteString(jsonString(lang))
-		b.WriteString(": ")
-
-		items := translations[lang]
-		keys := make([]string, 0, len(items))
-		for k := range items {
-			keys = append(keys, k)
-		}
-		for m := 0; m < len(keys); m++ {
-			for n := m + 1; n < len(keys); n++ {
-				if keys[m] > keys[n] {
-					keys[m], keys[n] = keys[n], keys[m]
-				}
-			}
-		}
-
-		b.WriteString("{\n")
-		for j, key := range keys {
-			valueBytes, err := json.Marshal(items[key])
-			if err != nil {
-				return nil, err
-			}
-			b.WriteString(space)
-			b.WriteString(space)
-			b.WriteString(jsonString(key))
-			b.WriteString(": ")
-			b.Write(valueBytes)
-			if j < len(keys)-1 {
-				b.WriteString(",")
-			}
-			b.WriteString("\n")
-		}
-		b.WriteString(space)
-		b.WriteString("}")
-		if i < len(langs)-1 {
-			b.WriteString(",")
-		}
-		b.WriteString("\n")
-	}
-	b.WriteString("}")
-	return []byte(b.String()), nil
-}
-
-// jsonString 将字符串转义为 JSON 字符串
-func jsonString(s string) string {
-	b, _ := json.Marshal(s)
-	return string(b)
-}
-
-// sortTranslationKeysFlat 对扁平化翻译 key 进行排序，defaultLanguage 排在最前面
-func sortTranslationKeysFlat(translations map[string]map[string]interface{}, defaultLanguage string) map[string]map[string]interface{} {
-	sorted := make(map[string]map[string]interface{})
-
-	// 先放 defaultLanguage
-	if items, ok := translations[defaultLanguage]; ok {
-		sorted[defaultLanguage] = sortKeysFlat(items)
-	}
-
-	// 再放其他语言，按字母序
-	langKeys := make([]string, 0, len(translations))
-	for lang := range translations {
-		if lang != defaultLanguage {
-			langKeys = append(langKeys, lang)
-		}
-	}
-	for i := 0; i < len(langKeys); i++ {
-		for j := i + 1; j < len(langKeys); j++ {
-			if langKeys[i] > langKeys[j] {
-				langKeys[i], langKeys[j] = langKeys[j], langKeys[i]
-			}
-		}
-	}
-	for _, lang := range langKeys {
-		sorted[lang] = sortKeysFlat(translations[lang])
-	}
-
-	return sorted
-}
-
-func sortKeysFlat(data map[string]interface{}) map[string]interface{} {
-	sorted := make(map[string]interface{})
-	keys := make([]string, 0, len(data))
-	for k := range data {
-		keys = append(keys, k)
-	}
-
-	// 简单排序
-	for i := 0; i < len(keys); i++ {
-		for j := i + 1; j < len(keys); j++ {
-			if keys[i] > keys[j] {
-				keys[i], keys[j] = keys[j], keys[i]
-			}
-		}
-	}
-
-	for _, k := range keys {
-		sorted[k] = data[k]
-	}
-	return sorted
 }

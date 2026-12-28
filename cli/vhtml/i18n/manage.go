@@ -1,13 +1,13 @@
 //
 // manage.go
 // Copyright (C) 2026 veypi <i@veypi.com>
-//
 // Distributed under terms of the MIT license.
 //
 
 package i18n
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +15,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/veypi/vhtml/toolkit"
 	"github.com/veypi/vigo/flags"
 )
 
@@ -73,9 +74,8 @@ func readAddInput(cmd *flags.Flags, stdin *os.File) (map[string]map[string]inter
 	return nil, errNoAddInput
 }
 
+// runAdd 委托给 toolkit（合并与 langs.json 写回都在 toolkit 内）。
 func runAdd(cmd *flags.Flags) error {
-	config := GetConfig()
-
 	input, err := readAddInput(cmd, os.Stdin)
 	if err != nil {
 		return err
@@ -85,32 +85,6 @@ func runAdd(cmd *flags.Flags) error {
 		return errNoAddInput
 	}
 
-	translations, err := LoadTranslations(config.Output)
-	if err != nil {
-		return err
-	}
-
-	// 确保所有语言都存在
-	for _, lang := range config.Languages {
-		if _, ok := translations[lang]; !ok {
-			translations[lang] = make(map[string]interface{})
-		}
-	}
-
-	addedCount := 0
-	for lang, items := range input {
-		for key, value := range items {
-			if _, ok := translations[lang]; ok {
-				translations[lang][key] = value
-				addedCount++
-			}
-		}
-	}
-
-	if err := SaveTranslations(config.Output, translations, config.Format, config.DefaultLanguage); err != nil {
-		return fmt.Errorf("保存翻译文件失败: %w", err)
-	}
-
-	fmt.Printf("✅ 已添加/更新 %d 条翻译\n", addedCount)
-	return nil
+	_, err = toolkit.I18nAdd(context.Background(), toolkit.OSFS{}, toolkitOptions(false, false, false), input, os.Stdout)
+	return err
 }

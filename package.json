@@ -21,6 +21,7 @@
     "prepublishOnly": "npm run build",
     "test": "node --max-old-space-size=1024 --test",
     "test:build": "node scripts/check-sandbox-build.mjs",
+    "build:toolkit": "node toolkit/build.mjs",
     "test:browser": "node scripts/sandbox-server.mjs",
     "bench:manifest": "node scripts/benchmark-manifest.mjs"
   },
