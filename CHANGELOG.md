@@ -1,9 +1,10 @@
 # 更新日志
 
-## 未发布
+## [0.14.2] - 2026-12-29
 
 - **工具面抽取为纯 Go `toolkit` 包并内嵌 goja 编译核**：`vhtml check` 与 `vhtml i18n` 的核心实现迁入 `toolkit/`，通过内嵌 goja 运行与运行时同源的编译核（新增 `github.com/dop251/goja` 依赖），不再要求 Node.js、本地 `src/compile.js` 或 `VHTML_COMPILE_CORE`；`toolkit/check.bundle.js` 为已跟踪构建产物（`npm run build:toolkit` 重建），同时供 `aic-pod` / `aic` 的 vsh 内建 `vhtml` 虚拟命令直接 import。`vhtml i18n scan` 新增 `--dry-run`（只报告不写回 `langs.json`，支持只读审计云端 `/skills/{id}/ui`）；`check` 退出码保持 `0` 无 findings / `1` 有 findings / `2` 工具失败显式报错，`cli/vhtml` 瘦身为 toolkit 薄封装，`exitCodeError` 正确映射退出码。框架手册 `ui/docs/SKILL.md` 已同步。
 - **Tabs 无内容插槽时不保留底部间距**：`.v-tabs-nav` 的 `margin-bottom` 移到 `.v-tabs-content > vslot` 的 `margin-top`，无默认插槽时隐藏内容区，组件下边缘即 tab 底线，可在工具栏中通过 `align-items: flex-end` 与按钮/输入框底边对齐；`ui/README.md` 同步。
+- **框架手册版本随发布递增**：`ui/docs/SKILL.md` frontmatter `version` 0.5.4 → 0.5.5，`aic-skills/vhtml/SKILL.md` 整文件镜像同步（`cmp` 一致）。
 
 ## [0.14.1] - 2026-12-27
 
