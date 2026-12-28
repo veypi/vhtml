@@ -1,5 +1,10 @@
 # 更新日志
 
+## 未发布
+
+- **工具面抽取为纯 Go `toolkit` 包并内嵌 goja 编译核**：`vhtml check` 与 `vhtml i18n` 的核心实现迁入 `toolkit/`，通过内嵌 goja 运行与运行时同源的编译核（新增 `github.com/dop251/goja` 依赖），不再要求 Node.js、本地 `src/compile.js` 或 `VHTML_COMPILE_CORE`；`toolkit/check.bundle.js` 为已跟踪构建产物（`npm run build:toolkit` 重建），同时供 `aic-pod` / `aic` 的 vsh 内建 `vhtml` 虚拟命令直接 import。`vhtml i18n scan` 新增 `--dry-run`（只报告不写回 `langs.json`，支持只读审计云端 `/skills/{id}/ui`）；`check` 退出码保持 `0` 无 findings / `1` 有 findings / `2` 工具失败显式报错，`cli/vhtml` 瘦身为 toolkit 薄封装，`exitCodeError` 正确映射退出码。框架手册 `ui/docs/SKILL.md` 已同步。
+- **Tabs 无内容插槽时不保留底部间距**：`.v-tabs-nav` 的 `margin-bottom` 移到 `.v-tabs-content > vslot` 的 `margin-top`，无默认插槽时隐藏内容区，组件下边缘即 tab 底线，可在工具栏中通过 `align-items: flex-end` 与按钮/输入框底边对齐；`ui/README.md` 同步。
+
 ## [0.14.1] - 2026-12-27
 
 - **资源缓存策略收紧（不依赖 query 做长缓存）**：普通路径（包括带 `?__v=` 的模块 URL）改为 `Cache-Control: no-cache` + ETag 重验证；只有文件名自带内容哈希的构建产物（如 `index-XXXXXXXX.js`）按路径给 `public, max-age=31536000, immutable`；SPA 壳（含目录请求回退到壳）独立 `no-cache`；304 响应同样携带 `Cache-Control` 与 `ETag`。`vhtml.Router`、`WrapUI` 与 CLI `FrameworkRouter` 注册 GET 对应的 HEAD 路由，`vhtml.min.js` 的 HEAD 返回 Content-Length 且无 body，HEAD 与 GET 的缓存/验证头一致。依赖 vigo `static.WithCacheControlFunc` / `WithSPACacheControl`。

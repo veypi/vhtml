@@ -1030,6 +1030,7 @@ value, err := form.Parse(input, jsonform.ParseOptions{MaterializeDefaults: true}
 ## Tabs 标签页
 
 选项卡切换组件，提供 line / card / pills 三种风格。
+不传默认插槽时底部不保留额外间距，组件下边缘即 tab 底线，可放在工具栏中用 `align-items: flex-end` 与按钮/输入框底边对齐。
 
 ### 基础用法
 

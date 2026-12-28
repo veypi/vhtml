@@ -15,7 +15,6 @@
   .v-tabs-nav {
     display: flex;
     position: relative;
-    margin-bottom: var(--v-spacing-md);
     overflow-x: auto;
     scrollbar-width: none; /* Firefox */
   }
@@ -120,9 +119,15 @@
   .v-tabs-content {
     position: relative;
   }
-  
-  vslot {
+
+  .v-tabs-content > vslot {
     display: block;
+    margin-top: var(--v-spacing-md);
+  }
+
+  /* 无插槽内容时隐藏内容区，使组件下边缘与 tab 底线一致（便于工具栏对齐） */
+  .v-tabs-content > vslot:not(:has(*)) {
+    display: none;
   }
 </style>
 <body>
