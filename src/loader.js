@@ -233,6 +233,14 @@ export class TemplateLoader {
     this.moduleManager.clearScoped(prefix)
   }
 
+  // 只失效匹配组件的样式节点与对应 descriptor 缓存（两者是 prepare 期的一体缓存单元），
+  // 不 bump import epoch、不 retire 模块上下文。供槽规则卸载在确认无同 ref 活实例后调用。
+  clearComponentStyles(source) {
+    const matches = resourceMatcher(source)
+    for (const key of this.cache.keys()) if (matches(key)) this.cache.delete(key)
+    this.resourceLoader.clearScopedStyles(matches)
+  }
+
   getModule(scoped) {
     return this.moduleManager.getModule(scoped)
   }

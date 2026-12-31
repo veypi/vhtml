@@ -661,7 +661,7 @@ export class ModuleContextManager {
   markSlotOverrideHit(rule) {
     const current = this._slotOverrideHits.get(rule.id)
     if (current) current.count++
-    else this._slotOverrideHits.set(rule.id, {component: rule.component, slot: rule.slot, count: 1})
+    else this._slotOverrideHits.set(rule.id, {component: rule.component, slot: rule.slot, url: rule.url, count: 1})
   }
 
   unmarkSlotOverrideHit(rule) {
@@ -670,8 +670,9 @@ export class ModuleContextManager {
     if (--current.count <= 0) this._slotOverrideHits.delete(rule.id)
   }
 
+  // 按规则实例逐条返回当前存活命中（同槽多条规则各自独立，未被挂载的规则不在其中）。
   slotOverrideHits() {
-    return new Set(Array.from(this._slotOverrideHits.values(), (row) => row.component + '\n' + row.slot))
+    return Array.from(this._slotOverrideHits.values(), (row) => ({...row}))
   }
 
   markSlotOverrideError(rule, error) {

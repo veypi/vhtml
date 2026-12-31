@@ -481,6 +481,14 @@ export function installDOM(executor, policy) {
     if (action === 'routerCall') {
       const router = context?.runtime.$sys.$router
       if (!router) throw new Error('No router in this component')
+      const routerOptions = (() => {
+        if (!extra || typeof extra !== 'object') return undefined
+        const out = {}
+        if (extra.mode === 'push' || extra.mode === 'replace') out.mode = extra.mode
+        if (typeof extra.merge === 'boolean') out.merge = extra.merge
+        if (typeof extra.silent === 'boolean') out.silent = extra.silent
+        return out
+      })()
       if (['push', 'replace', 'resolveHref'].includes(arg)) {
         policy.resources.resolve(String(value))
         const result = router[arg](String(value))
@@ -510,10 +518,10 @@ export function installDOM(executor, policy) {
           if (value.hash !== undefined)
             patch.hash = value.hash == null ? '' : String(value.hash)
         }
-        return Promise.resolve(router.setLocation(patch)).then(() => undefined)
+        return Promise.resolve(router.setLocation(patch, routerOptions)).then(() => undefined)
       }
       if (arg === 'setHash') {
-        return Promise.resolve(router.setHash(String(value ?? ''))).then(() => undefined)
+        return Promise.resolve(router.setHash(String(value ?? ''), routerOptions)).then(() => undefined)
       }
       if (['setParams', 'setQuery'].includes(arg)) {
         const values = {}
@@ -528,7 +536,7 @@ export function installDOM(executor, policy) {
             enumerable: true,
           })
         }
-        return Promise.resolve(router[arg](values)).then(() => undefined)
+        return Promise.resolve(router[arg](values, routerOptions)).then(() => undefined)
       }
       throw new Error('Router operation is not provided')
     }

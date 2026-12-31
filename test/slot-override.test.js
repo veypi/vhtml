@@ -137,13 +137,16 @@ test('同槽多条 override 最后一条生效，清空规则完整回退', asyn
   await flush(); await flush()
   assert.equal(text('.rule'), null)
   assert.ok(text('.second'))
+  const hits = moduleContextManager.slotOverrideHits()
+  assert.equal(hits.length, 1, '只有实际挂载的胜出规则计入 hit')
+  assert.equal(hits[0].url, '/x/second.html')
   setRules([])
   await flush(); await flush()
   assert.equal(text('.second'), null)
   assert.equal(text('.fb'), 'fallback-content')
   assert.equal(moduleContextManager.slotOverridesFor('/x/host', '').length, 0)
   assert.equal(document.head.querySelector('style[vref="/x/second"]'), null)
-  assert.equal(moduleContextManager.slotOverrideHits().size, 0)
+  assert.equal(moduleContextManager.slotOverrideHits().length, 0)
 })
 
 test('规则卸载只在最后一个同 ref 实例消失后释放样式', async () => {

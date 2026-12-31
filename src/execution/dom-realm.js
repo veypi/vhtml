@@ -764,7 +764,8 @@ export function initializeDOMRealm(
       'setHash',
       'setLocation',
     ])
-      router[name] = (value) => call('routerCall', id, name, value)
+      router[name] = (value, options) =>
+        call('routerCall', id, name, value, options)
     const scope = {
       addCleanup: (callback) => call('cleanup', id, null, callback),
     }

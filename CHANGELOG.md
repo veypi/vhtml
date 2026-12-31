@@ -2,7 +2,7 @@
 
 ## [0.14.4] - 2027-01-01
 
-- **Profile 组件化槽规则（破坏性）**：删除静态 fragment 加载、purity 闸门与 `addSlotOverride`/`removeSlotOverride` 片段 API，改为根模块 host 专用 `setSlotOverrides(source, rules)` 按来源整组注册完整 vhtml 组件。支持 `override`（默认）/ `soft` / `append`、同槽多规则、可选 `config` prop 和出口 `vbind` 响应式 props；override/soft 最后一条生效，append 按声明顺序全部追加。规则身份跨 config 更新与重排稳定，组件、watcher、异步挂载和错误状态随来源替换完整释放；失败使用框架可见占位并经 `slotOverrideErrors()` 诊断，不做旧数据兼容。
+- **Profile 组件化槽规则（破坏性）**：删除静态 fragment 加载、purity 闸门与 `addSlotOverride`/`removeSlotOverride` 片段 API，改为根模块 host 专用 `setSlotOverrides(source, rules)` 按来源整组注册完整 vhtml 组件。支持 `override`（默认）/ `soft` / `append`、同槽多规则、可选 `config` prop 和出口 `vbind` 响应式 props（子组件须在 `$data` 预声明同名字段）；override/soft 最后一条生效，append 按声明顺序全部追加。规则身份跨 config 更新与重排稳定，组件、watcher、异步挂载和错误状态随来源替换完整释放；失败使用框架可见占位并经 `slotOverrideErrors()` 诊断，不做旧数据兼容。`slotOverrideHits()` 返回当前实际挂载存活规则的 `{component, slot, url, count}[]`（同槽未挂载的 override 不再混入）；卸载样式在无同 ref 活实例后经 `clearComponentStyles` 连同对应 descriptor 一起释放，不 bump 全局 import epoch、不 retire 模块上下文。另：`setLocation` params 的 null/undefined 与 query 一致删除键，unsafe 模块 `$router` 桥接补传 `options`。
 - **primary alias 原子热替换**：新增 `setPrimaryAliases(table)` / `clearPrimaryAliases()`，先完整校验再 copy-on-write 换表，拒绝半张无效表；只影响之后挂载的组件，不隐式重挂现有实例。unsafe 模块同步禁用这些宿主注册口。
 - **手册与产物**：`ui/docs/SKILL.md` 更新新契约，`test/alias.test.js` 与 `test/slot-override.test.js` 覆盖原子替换、组件交互、vbind/config、append 保状态、错误不重试和 host-only 边界；`dist/` 已重建。
 

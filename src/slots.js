@@ -102,7 +102,7 @@ function releaseRuleStyle(rule) {
   const alive = Array.from(document.querySelectorAll('[vref]')).some((el) =>
     el.tagName !== 'STYLE' && el.getAttribute('vref') === ref && el.isConnected,
   )
-  if (!alive) templateLoader.clearScoped(rule.source)
+  if (!alive) templateLoader.clearComponentStyles(rule.source)
 }
 
 function disposeEntry(entry) {

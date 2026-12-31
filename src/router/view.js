@@ -1589,6 +1589,9 @@ export class RouterView {
         const params = merge
           ? { ...(current.params || {}), ...paramPatch }
           : { ...paramPatch }
+        for (const key of Object.keys(params)) {
+          if (params[key] === null || params[key] === undefined) delete params[key]
+        }
         path = this.#fillRouteTemplate(template, params)
       }
     }
