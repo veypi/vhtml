@@ -93,11 +93,12 @@ export class ResourceError extends Error {
 // 学到版本后，同模块的 GET 追加稳定的 `?__v=<version>`：URL 变即缓存键变，旧
 // 版本内容自然失效；带版本的 URL 在该版本内内容不变，可被长缓存。源站不按
 // 版本存多份——它只按 path 取当前文件，query 对它无感。
-// 版本未知（模块引导请求 / debug 磁盘直读）时不追加：引导请求由调用方带一次性
-// nonce（bootstrapHref）保证回源，否则会从缓存里的旧响应学到旧版本号。
-// 参数名带 `__` 前缀，与框架既有的 `__ve`/`__vr` 同档，不撞应用自己的 query。
+// 版本未知（模块引导请求 / debug 磁盘直读）时不追加：引导请求由 bootstrapHref
+// 带一次性随机 `__v` 值保证回源，否则会从缓存里的旧响应学到旧版本号。
+// 框架缓存参数只有 `__v` 一个（与 `__ve`/`__vr` 同档，不撞应用自己的 query）：
+// ESA 等 CDN 的缓存键只保留 `__v`、忽略其它参数——若引导用别的参数名，nonce 会被
+// CDN 忽略而直接 HIT 旧的 env.js 缓存，从旧响应头学到旧版本号，后续 `?__v=` 全部失效。
 export const VERSION_PARAM = '__v'
-export const NONCE_PARAM = '__vn'
 
 const VERSION_RE = /^[A-Za-z0-9._-]{1,64}$/
 
@@ -143,11 +144,11 @@ export function versionedHref(href, resources, targetVersion = '') {
   return cacheKeyHref(href, VERSION_PARAM, version)
 }
 
-// 引导请求（模块首次接触）：一次性 nonce，保证穿过 CDN/浏览器缓存回源——
-// 当前版本号只能从当前响应头里学。
+// 引导请求（模块首次接触）：在 `__v` 上放一次性随机值，保证穿过 CDN/浏览器缓存
+// 回源（ESA 缓存键保留 `__v`，随机值必为新键）——当前版本号只能从回源响应头里学。
 export function bootstrapHref(href) {
   const nonce = Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
-  return cacheKeyHref(href, NONCE_PARAM, nonce) || href
+  return cacheKeyHref(href, VERSION_PARAM, nonce) || href
 }
 
 export function moduleIdentity(scoped, origin) {

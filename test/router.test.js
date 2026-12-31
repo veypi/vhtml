@@ -355,6 +355,119 @@ test('layout switch and back: both layout and page identities preserved', async 
   app.destroy()
 })
 
+test('setHash normalizes hash, preserves query and clears without remounting', async () => {
+  const { app, view } = await createRouter('/a?keep=1')
+  const aPage = view.activePage
+  const pageRouter = view.activePage.instance.runtime.$sys.$router
+  assert.equal(typeof pageRouter.setHash, 'function', 'component $router exposes setHash')
+
+  await pageRouter.setHash('download')
+  await flush()
+  assert.equal(view.activePage, aPage, 'same page instance')
+  assert.equal(window.__c.a, 1, 'setup not re-run')
+  assert.equal(view.current.hash, '#download')
+  assert.equal(view.current.fullPath, '/a?keep=1#download')
+
+  await pageRouter.setHash('#next')
+  await flush()
+  assert.equal(view.current.hash, '#next')
+  assert.equal(view.current.fullPath, '/a?keep=1#next')
+
+  await pageRouter.setHash('')
+  await flush()
+  assert.equal(view.current.hash, '')
+  assert.equal(view.current.fullPath, '/a?keep=1', 'empty hash removes # from fullPath')
+  app.destroy()
+})
+
+test('setHash silent syncs URL and current without navigation guards or remount', async () => {
+  let guardCalls = 0
+  const routes = [...ROUTES]
+  const { app, view } = await createRouter('/a', routes, (to, from, next) => {
+    guardCalls++
+    next()
+  })
+  await flush()
+  guardCalls = 0
+  const aPage = view.activePage
+  const pageRouter = view.activePage.instance.runtime.$sys.$router
+  let notified = 0
+  const off = view.onChange(() => { notified++ })
+  try {
+    pageRouter.setHash('sec-a', { silent: true })
+    await flush()
+    assert.equal(view.activePage, aPage, 'silent hash sync keeps page instance')
+    assert.equal(window.__c.a, 1, 'setup not re-run')
+    assert.equal(view.current.hash, '#sec-a')
+    assert.equal(view.current.fullPath, '/a#sec-a')
+    assert.equal(guardCalls, 0, 'silent hash sync skips guards')
+    assert.equal(notified, 1, 'silent sync notifies current subscribers once')
+
+    pageRouter.setHash('sec-b', { silent: true, mode: 'push' })
+    await flush()
+    assert.equal(view.current.hash, '#sec-b')
+    assert.equal(view.current.fullPath, '/a#sec-b')
+    assert.equal(guardCalls, 0)
+  } finally {
+    off()
+    app.destroy()
+  }
+})
+
+test('setLocation updates query, params and hash in one navigation and supports silent', async () => {
+  const routes = [
+    { path: '/item/:item_id', component: '/pg/x', cacheKey: 'item' },
+  ]
+  let guardCalls = 0
+  const { app, view } = await createRouter('/item/1?tab=a#old', routes, (to, from, next) => {
+    guardCalls++
+    next()
+  })
+  await flush()
+  const aPage = view.activePage
+  const pageRouter = view.activePage.instance.runtime.$sys.$router
+  assert.equal(typeof pageRouter.setLocation, 'function', 'component $router exposes setLocation')
+  guardCalls = 0
+  let notified = 0
+  const off = view.onChange(() => { notified++ })
+  try {
+    await pageRouter.setLocation({ params: { item_id: '2' }, query: { tab: 'b' }, hash: 'sec' })
+    await flush()
+    assert.equal(view.activePage, aPage, 'shared cacheKey keeps page instance')
+    assert.equal(view.current.path, '/item/2')
+    assert.equal(view.current.params.item_id, '2')
+    assert.equal(view.current.query.tab, 'b')
+    assert.equal(view.current.hash, '#sec')
+    assert.equal(view.current.fullPath, '/item/2?tab=b#sec')
+    assert.equal(guardCalls, 1, 'combined patch runs guards once')
+    assert.equal(notified, 1, 'combined patch commits once')
+
+    // 未传的 hash 保持不变；query null 删除键
+    await pageRouter.setLocation({ query: { tab: null, page: '3' } })
+    await flush()
+    assert.equal(view.current.fullPath, '/item/2?page=3#sec')
+
+    guardCalls = 0
+    pageRouter.setLocation({ params: { item_id: '3' }, query: { page: '4' }, hash: 'next' }, { silent: true })
+    await flush()
+    assert.equal(view.current.path, '/item/3')
+    assert.equal(view.current.query.page, '4')
+    assert.equal(view.current.hash, '#next')
+    assert.equal(view.current.fullPath, '/item/3?page=4#next')
+    assert.equal(guardCalls, 0, 'silent skips guards')
+
+    // 相同目标幂等：不产生额外导航
+    notified = 0
+    await pageRouter.setLocation({ params: { item_id: '3' }, query: { page: '4' }, hash: 'next' })
+    await flush()
+    assert.equal(guardCalls, 0)
+    assert.equal(notified, 0)
+  } finally {
+    off()
+    app.destroy()
+  }
+})
+
 test('query-only fast path: no remount, current.query updates', async () => {
   const { app, host, view } = await createRouter('/a')
   const aPage = view.activePage

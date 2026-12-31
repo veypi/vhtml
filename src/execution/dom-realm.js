@@ -761,6 +761,8 @@ export function initializeDOMRealm(
       'resolveHref',
       'setQuery',
       'setParams',
+      'setHash',
+      'setLocation',
     ])
       router[name] = (value) => call('routerCall', id, name, value)
     const scope = {

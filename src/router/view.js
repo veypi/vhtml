@@ -521,6 +521,18 @@ export class RouterView {
               ...options,
               runtime: options.runtime || runtime,
             })
+        if (key === 'setHash')
+          return (hash, options = {}) =>
+            router.setHash(hash, {
+              ...options,
+              runtime: options.runtime || runtime,
+            })
+        if (key === 'setLocation')
+          return (patch, options = {}) =>
+            router.setLocation(patch, {
+              ...options,
+              runtime: options.runtime || runtime,
+            })
         const value = router[key]
         return typeof value === 'function' ? value.bind(router) : value
       },
@@ -1518,6 +1530,88 @@ export class RouterView {
     }
     if (options.silent === true)
       return this.#syncLocation(target, mode, options)
+    return this[mode](
+      target.path,
+      { query: target.query, hash: target.hash },
+      options
+    )
+  }
+
+  /**
+   * 设置当前路由的 hash 并导航，path/query/params 保持不变。
+   * hash 可写 'section' 或 '#section'，'' / '#' / null 清除 hash。
+   * options: { mode: 'replace'(默认)|'push', silent: false(默认)|true }
+   * silent=true 时只同步 URL 与 current（响应式），不触发完整导航流程。
+   */
+  setHash(hash = '', options = {}) {
+    return this.setLocation({ hash }, options)
+  }
+
+  /**
+   * 一次合并设置当前路由的 query / params / hash 并导航；未传的项保持当前值。
+   * patch: { query?: object, params?: object, hash?: string }。
+   * query/params 默认增量合并（null/undefined 删除键），merge:false 时整体替换；
+   * params 用当前路由模板填充生成新 path；hash 可写 'section' 或 '#section'，'' 清除。
+   * options: { mode: 'replace'(默认)|'push', merge: true(默认)|false, silent: false(默认)|true }
+   */
+  setLocation(patch = {}, options = {}) {
+    const current = options.runtime?.routeState || this.current
+    const mode = options.mode === 'push' ? 'push' : 'replace'
+    const merge = options.merge !== false
+    const source = patch || {}
+
+    let query = { ...(current.query || {}) }
+    if (source.query !== undefined) {
+      query = merge ? query : {}
+      Object.entries(source.query || {}).forEach(([key, value]) => {
+        if (value === null || value === undefined) delete query[key]
+        else query[key] = value
+      })
+    }
+
+    let path = current.path
+    if (source.params !== undefined) {
+      const template = current.matched?.[0]?.path
+      const paramPatch = source.params || {}
+      if (!template || !/[:*]/.test(template)) {
+        if (Object.keys(paramPatch).length > 0) {
+          this.#warn(
+            'setLocation skipped: current route has no param template',
+            this.debugContext({
+              patch: source,
+              currentPath: current.path,
+              routePath: template || '',
+            })
+          )
+          return
+        }
+      } else {
+        const params = merge
+          ? { ...(current.params || {}), ...paramPatch }
+          : { ...paramPatch }
+        path = this.#fillRouteTemplate(template, params)
+      }
+    }
+
+    let hash = current.hash || ''
+    if (source.hash !== undefined) {
+      const raw = String(source.hash ?? '').trim()
+      hash = !raw || raw === '#' ? '' : (raw.startsWith('#') ? raw : `#${raw}`)
+    }
+
+    const target = { path, query, hash }
+    if (options.silent === true)
+      return this.#syncLocation(target, mode, options)
+
+    const curQuery = current.query || {}
+    const queryKeys = Object.keys(query)
+    const sameQuery =
+      queryKeys.length === Object.keys(curQuery).length &&
+      queryKeys.every(
+        (k) => Object.prototype.hasOwnProperty.call(curQuery, k) && curQuery[k] === query[k]
+      )
+    if (path === current.path && hash === (current.hash || '') && sameQuery) return
+
     return this[mode](
       target.path,
       { query: target.query, hash: target.hash },

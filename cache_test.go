@@ -27,7 +27,7 @@ func TestModuleCacheControl(t *testing.T) {
 		{name: "current query is not a cache identity", target: "/app.js?__v=v1", want: cacheRevalidate},
 		{name: "stale version", target: "/app.js?__v=old", want: cacheRevalidate},
 		{name: "missing version", target: "/app.js", want: cacheRevalidate},
-		{name: "bootstrap probe", target: "/app.js?__vn=nonce", want: cacheRevalidate},
+		{name: "bootstrap probe", target: "/app.js?__v=nonce", want: cacheRevalidate},
 		{name: "repeated version", target: "/app.js?__v=v1&__v=v1", want: cacheRevalidate},
 		{name: "manifest always revalidates", target: "/manifest.json?__v=v1", want: cacheRevalidate},
 		{name: "raw shell always revalidates", target: "/root.html?__v=v1", want: cacheRevalidate},
@@ -37,7 +37,7 @@ func TestModuleCacheControl(t *testing.T) {
 		{name: "hashed path current version", target: "/index-D3x7bijn.js?__v=v1", want: cacheImmutable},
 		{name: "hashed path without version", target: "/index-D3x7bijn.js", want: cacheImmutable},
 		{name: "hashed path ignores stale query", target: "/index-D3x7bijn.js?__v=old", want: cacheImmutable},
-		{name: "hashed path ignores nonce", target: "/index-D3x7bijn.js?__vn=nonce", want: cacheImmutable},
+		{name: "hashed path with bootstrap token", target: "/index-D3x7bijn.js?__v=nonce", want: cacheImmutable},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

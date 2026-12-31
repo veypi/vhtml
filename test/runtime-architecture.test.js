@@ -142,7 +142,7 @@ test('template scope lookup and invalidation use canonical resource identities',
   const fetch = globalThis.fetch
   const manager = new ModuleContextManager(),
     loader = new TemplateLoader(manager)
-  // env.js 探测是引导请求，URL 带一次性 nonce（?__vn=）：按 pathname 判定。
+  // env.js 探测是引导请求，URL 在 __v 上带一次性随机值（?__v=）：按 pathname 判定。
   globalThis.fetch = async (input) => {
     const env = new URL(String(input), 'http://localhost').pathname.endsWith('/env.js')
     return new Response(env ? '' : '<body>ok</body>', {

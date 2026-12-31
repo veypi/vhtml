@@ -2,7 +2,7 @@
  * versioned_url.test.js — 缓存键版本化（vhtml-version）
  *
  * 挂载点回 vhtml-version → 同模块 GET 追加稳定的 ?__v=（内容在该版本内不变，
- * CDN/浏览器可长缓存）；版本未知（跨模块首次接触）带一次性 nonce 保证回源；
+ * CDN/浏览器可长缓存）；版本未知（跨模块首次接触）在 `__v` 上带一次性随机值保证回源；
  * ref / lease.resource 等身份口径不带缓存键参数。
  */
 import { test } from 'node:test'
@@ -65,18 +65,20 @@ test('versionedHref：同模块带本模块版本；跨模块带目标模块版�
   assert.equal(withinModule(r, 'http://localhost/modules/demo2/x'), false)
 })
 
-test('bootstrapHref：同源追加一次性 nonce；跨源与已有 nonce 原样', () => {
+test('bootstrapHref：同源在 __v 上追加一次性随机值（只用 __v 一个参数）；跨源与已有 __v 原样', () => {
   const a = bootstrapHref('http://localhost/modules/demo/env.js')
   const b = bootstrapHref('http://localhost/modules/demo/env.js')
-  assert.match(a, /^http:\/\/localhost\/modules\/demo\/env\.js\?__vn=\w+$/)
+  assert.match(a, /^http:\/\/localhost\/modules\/demo\/env\.js\?__v=\w+$/)
+  assert.deepEqual([...new URL(a).searchParams.keys()], ['__v'])
+  assert.deepEqual([...new URL(b).searchParams.keys()], ['__v'])
   assert.notEqual(a, b)
   assert.equal(
     bootstrapHref('https://cdn.example.com/x.js'),
     'https://cdn.example.com/x.js'
   )
   assert.equal(
-    bootstrapHref('http://localhost/x.js?__vn=keep'),
-    'http://localhost/x.js?__vn=keep'
+    bootstrapHref('http://localhost/x.js?__v=keep'),
+    'http://localhost/x.js?__v=keep'
   )
 })
 
@@ -126,7 +128,7 @@ test('open：同模块 GET 带版本键；POST 与 lease.resource 保持干净 U
 test('templateRef：缓存键参数不参与身份，应用自己的 query 保留', () => {
   assert.equal(
     templateRef(
-      'http://localhost/pkg/page.html?__v=v1&__vn=abc&v=1&kind=route'
+      'http://localhost/pkg/page.html?__v=v1&v=1&kind=route'
     ),
     '/pkg/page?v=1&kind=route'
   )
@@ -137,7 +139,7 @@ test('templateRef：缓存键参数不参与身份，应用自己的 query 保�
   )
 })
 
-test('模板装载：已知版本带 __v；跨模块首次接触带 nonce，其后带目标模块版本', async () => {
+test('模板装载：已知版本带 __v；跨模块首次接触带随机 __v，其后带目标模块版本', async () => {
   const manager = new ModuleContextManager(),
     loader = new TemplateLoader(manager)
   const original = globalThis.fetch
@@ -165,12 +167,13 @@ test('模板装载：已知版本带 __v；跨模块首次接触带 nonce，其�
     const same = requests.at(-1)
     assert.equal(same.href, 'http://localhost/a/other.html?__v=v1')
     assert.equal(same.cache, 'default')
-    // 跨模块首次接触：对方版本未知 → nonce + no-cache，响应头里学到对方版本
+    // 跨模块首次接触：对方版本未知 → 随机 __v + no-cache，回源后从响应头学到对方版本
     await loader.fetchUI('@/b/page.html', { $mod: first.mod })
     const cross = requests.find(
       (request) => new URL(request.href).pathname === '/b/page.html'
     )
-    assert.match(cross.href, /^http:\/\/localhost\/b\/page\.html\?__vn=\w+$/)
+    assert.match(cross.href, /^http:\/\/localhost\/b\/page\.html\?__v=\w+$/)
+    assert.deepEqual([...new URL(cross.href).searchParams.keys()], ['__v'])
     assert.equal(cross.cache, 'no-cache')
     assert.equal(manager.moduleMetadata.get('/b').version, 'v1')
     // 目标模块已知后：带目标模块的版本，可长缓存
@@ -186,7 +189,8 @@ test('模板装载：已知版本带 __v；跨模块首次接触带 nonce，其�
     const stale = requests.find(
       (request) => new URL(request.href).pathname === '/b/third.html'
     )
-    assert.match(stale.href, /^http:\/\/localhost\/b\/third\.html\?__vn=\w+$/)
+    assert.match(stale.href, /^http:\/\/localhost\/b\/third\.html\?__v=\w+$/)
+    assert.deepEqual([...new URL(stale.href).searchParams.keys()], ['__v'])
   } finally {
     loader.clear()
     globalThis.fetch = original

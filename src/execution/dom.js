@@ -488,6 +488,33 @@ export function installDOM(executor, policy) {
           ? result
           : Promise.resolve(result).then(() => undefined)
       }
+      if (arg === 'setLocation') {
+        const patch = {}
+        if (value && typeof value === 'object') {
+          for (const key of ['query', 'params']) {
+            if (value[key] === undefined) continue
+            const sub = {}
+            for (const [name, entry] of Object.entries(value[key] || {})) {
+              if (
+                entry !== null &&
+                !['string', 'number', 'boolean', 'undefined'].includes(typeof entry)
+              )
+                throw new TypeError('Router parameters must be scalar values')
+              Object.defineProperty(sub, name, {
+                value: entry,
+                enumerable: true,
+              })
+            }
+            patch[key] = sub
+          }
+          if (value.hash !== undefined)
+            patch.hash = value.hash == null ? '' : String(value.hash)
+        }
+        return Promise.resolve(router.setLocation(patch)).then(() => undefined)
+      }
+      if (arg === 'setHash') {
+        return Promise.resolve(router.setHash(String(value ?? ''))).then(() => undefined)
+      }
       if (['setParams', 'setQuery'].includes(arg)) {
         const values = {}
         for (const [name, entry] of Object.entries(value || {})) {

@@ -66,11 +66,12 @@
 
 资源地址有两个身份：逻辑身份（path + 应用自己的 query）与缓存键（附加框架参数）。两者分开，规则如下。
 
-- 后端 embed 挂载点按内容哈希派生版本号，通过 `vhtml-version` 响应头下发；debug 磁盘直读不发版本号，改发 `Cache-Control: no-store`（改完刷新即见）。
+- 后端 embed 挂载点按内容哈希派生版本号，通过 `vhtml-version` 响应头下发（含 `/v/vhtml.min.js` 专用路由，同样挂 `renderEnv`）；debug 磁盘直读不发版本号，改发 `Cache-Control: no-store`（改完刷新即见）。
+- SPA 壳模板经 `shellAttrs` 注入 `frameworkVersion`（`/v` 框架内容版本，区别于业务 UI 的 `version`）：壳入口写 `vhtml.min.js{{with .frameworkVersion}}?__v={{.}}{{end}}`。无后缀壳路由在 CDN/ESA 侧走动态 bypass 每次回源，因此框架升级后入口 URL 的 `?__v=` 自动换键，无需手动刷 `/v/` 入口缓存。
 - 前端从响应头学到版本号后，同模块的 GET 请求追加 `?__v=<version>`。`__v` 仅用于模块 URL 身份与浏览器缓存键；CDN 可能忽略 query，所以普通路径（包括带 `?__v=` 的 URL）一律 `Cache-Control: no-cache` + ETag 重验证，只有文件名自带内容哈希的构建产物（如 `index-XXXXXXXX.js`）按路径给 `immutable`；SPA 壳响应（含目录请求回退到壳）独立 `no-cache`。304 响应同样携带 `Cache-Control` 与 `ETag`。源站只按 path 取当前文件，不按版本存多份。
 - 跨模块引用用目标模块的版本号：`ModuleContextManager.versionFor` 按最长前缀匹配已知模块。
-- 版本未知时（跨模块首次接触、debug）走引导请求：一次性 nonce `?__vn=` + `no-cache`，保证回源并从当前响应头学到版本号；版本号只能从响应头学，缓存里的旧响应学不到新版本。
-- 非 GET 的写入与信标请求不改 URL；`templateRef` 剔除 `__v` / `__vn`，保证组件 ref 与槽规则键跨版本稳定。
+- 版本未知时（跨模块首次接触、模块失效重建）走引导请求：`?__v=<一次性随机值>` + `no-cache`，保证回源并从当前响应头学到版本号。框架缓存参数只有 `__v` 一个，不另设 nonce 参数名——CDN（如 ESA）缓存键只保留 `__v`、忽略其它参数，另设参数名会让引导请求直接命中旧缓存并从旧响应头学到旧版本号。
+- 非 GET 的写入与信标请求不改 URL；`templateRef` 剔除 `__v`（含引导随机值），保证组件 ref 与槽规则键跨版本稳定。
 - 模块失效（`clear` / `clearScoped`）后版本号标记为待刷新，重建时重新探测，避免继续用旧版本键请求旧内容。
 
 ## DOM 与写入

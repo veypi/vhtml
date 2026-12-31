@@ -1,5 +1,16 @@
 # 更新日志
 
+## [0.14.4] - 2027-01-01
+
+- **Profile 组件化槽规则（破坏性）**：删除静态 fragment 加载、purity 闸门与 `addSlotOverride`/`removeSlotOverride` 片段 API，改为根模块 host 专用 `setSlotOverrides(source, rules)` 按来源整组注册完整 vhtml 组件。支持 `override`（默认）/ `soft` / `append`、同槽多规则、可选 `config` prop 和出口 `vbind` 响应式 props；override/soft 最后一条生效，append 按声明顺序全部追加。规则身份跨 config 更新与重排稳定，组件、watcher、异步挂载和错误状态随来源替换完整释放；失败使用框架可见占位并经 `slotOverrideErrors()` 诊断，不做旧数据兼容。
+- **primary alias 原子热替换**：新增 `setPrimaryAliases(table)` / `clearPrimaryAliases()`，先完整校验再 copy-on-write 换表，拒绝半张无效表；只影响之后挂载的组件，不隐式重挂现有实例。unsafe 模块同步禁用这些宿主注册口。
+- **手册与产物**：`ui/docs/SKILL.md` 更新新契约，`test/alias.test.js` 与 `test/slot-override.test.js` 覆盖原子替换、组件交互、vbind/config、append 保状态、错误不重试和 host-only 边界；`dist/` 已重建。
+
+## [0.14.3] - 2026-12-30
+
+- **缓存参数只保留 `__v`，删除引导参数 `__vn`**：此前版本未知的引导请求（`/env.js` 版本探测、跨模块首次模板请求）在 `?__vn=<nonce>` 上放随机值；在 ESA「缓存键只保留 `__v`、忽略其它 query 参数且强制 30 天 TTL」的规则下，`__vn` 被忽略导致 `/env.js?__vn=...` 直接 HIT 旧缓存并返回旧的 `vhtml-version` 响应头，客户端学到旧版本后拼出的 `?__v=<旧版本>` 又精确命中 30 天缓存的旧组件，部署后刷新页面也持续拿到旧页面。现 `bootstrapHref` 统一改为在 `VERSION_PARAM`（`__v`）上放一次性随机值（`?__v=<随机值>`），利用 ESA 保留的缓存键参数强制每次回源学新版本；删除 `NONCE_PARAM` 导出，`templateRef` 只剔除 `__v`。`package.json` 与 `cli/vhtml/main.go` 版本同步至 `0.14.3` / `v0.14.3`。
+- **SPA 壳入口 `vhtml.min.js` 自动携带框架版本键 `?__v=`**：新增包级 `frameworkVersion`（等于 `/v` 挂载点的框架内容版本，非各业务模块的 UI 版本），通过 `shellAttrs` 统一注入 `WrapUI` / `SPAHandler` / `SpaConfig` 与 `/v` 自身的 `WithSPA` 模板变量；模板中写 `vhtml.min.js{{with .frameworkVersion}}?__v={{.}}{{end}}`（debug 模式为空、保持裸 URL）。同时给 `/v/vhtml.min.js` 专用路由补上 `renderEnv`，使其响应也携带与其他 `/v` 资源一致的 `vhtml-version` 响应头。壳路由（无后缀 SPA 路径）在 ESA 规则中走 `bypass_all` 每次回源，新版本二进制上线后壳立即输出带新 `?__v=` 的入口 URL，命中 ESA 缓存键里的新值回源拉取新 `vhtml.min.js`（其内部 `index-<hash>.js` 本身按文件名内容哈希寻址），**不再依赖发版后手动刷 ESA `/v/`**。配套壳模板：`vhtml/ui/root.html`、`vbase/ui/root.html`（vbase v1.9.5）、`aic/ui/root.html`。
+
 ## [0.14.2] - 2026-12-29
 
 - **工具面抽取为纯 Go `toolkit` 包并内嵌 goja 编译核**：`vhtml check` 与 `vhtml i18n` 的核心实现迁入 `toolkit/`，通过内嵌 goja 运行与运行时同源的编译核（新增 `github.com/dop251/goja` 依赖），不再要求 Node.js、本地 `src/compile.js` 或 `VHTML_COMPILE_CORE`；`toolkit/check.bundle.js` 为已跟踪构建产物（`npm run build:toolkit` 重建），同时供 `aic-pod` / `aic` 的 vsh 内建 `vhtml` 虚拟命令直接 import。`vhtml i18n scan` 新增 `--dry-run`（只报告不写回 `langs.json`，支持只读审计云端 `/skills/{id}/ui`）；`check` 退出码保持 `0` 无 findings / `1` 有 findings / `2` 工具失败显式报错，`cli/vhtml` 瘦身为 toolkit 薄封装，`exitCodeError` 正确映射退出码。框架手册 `ui/docs/SKILL.md` 已同步。

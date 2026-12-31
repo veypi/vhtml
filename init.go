@@ -92,6 +92,16 @@ func moduleCacheControl() static.Option {
 	})
 }
 
+// frameworkVersion 是 /v 框架挂载点（vhtml.min.js 等）的内容版本号，即 /v 响应头
+// vhtml-version 的值。壳模板用它给入口 import 拼 ?__v=，让无后缀 SPA 壳（ESA 兜底
+// bypass_all 每次回源）发出的入口 URL 随框架内容自动换键，不再依赖部署后手动刷 ESA。
+// debug/srcMode 为空（磁盘直读 no-store，入口保持裸 URL）。
+var frameworkVersion string
+
+func shellAttrs(scoped string) map[string]any {
+	return map[string]any{"scoped": scoped, "frameworkVersion": frameworkVersion}
+}
+
 //go:embed ui/*
 var uifs embed.FS
 
@@ -110,13 +120,11 @@ func init() {
 	debug := os.Getenv("debug")
 	srcMode := debug != "" && current != ""
 	entryHandler := MinJSHandler(srcMode)
-	Router.Get("vhtml.min.js", entryHandler)
-	Router.Head("vhtml.min.js", entryHandler)
 	if !srcMode {
 		current = ""
 	}
 	var lfs fs.FS = static.NewMultiFS(frameworkFS(srcMode, current), resourceFS(srcfs, "src", current), resourceFS(uifs, "ui", current))
-	opts := []static.Option{static.WithSPA("root.html", nil, func() map[string]any { return map[string]any{"scoped": Router.String()} })}
+	opts := []static.Option{static.WithSPA("root.html", nil, func() map[string]any { return shellAttrs(Router.String()) })}
 	// srcMode 磁盘直读、实时编辑：不发版本号（前端按无版本处理），且一律
 	// no-store——debug 的意义就是改完刷新即见；handler 默认的 max-age=600 会让
 	// JS/JSON 吃十分钟旧缓存（模板靠 loader 的 no-cache 幸免）。embed 构建才内容
@@ -125,6 +133,7 @@ func init() {
 	if !srcMode {
 		etags := embedETags(lfs)
 		version = manifestVersion(etags)
+		frameworkVersion = version
 		lfs = withModuleManifest(lfs, etags)
 		opts = append(opts, static.WithETagCache(etags), moduleCacheControl(), static.WithSPACacheControl(cacheRevalidate))
 	} else {
@@ -137,6 +146,8 @@ func init() {
 			x.Header().Set("vhtml-version", version)
 		}
 	}
+	Router.Get("vhtml.min.js", renderEnv, entryHandler)
+	Router.Head("vhtml.min.js", renderEnv, entryHandler)
 	assetHandler := vigo.MountHandler(Router, static.NewHandler(lfs, opts...))
 	Router.Get("/{path:*}", renderEnv, assetHandler)
 	Router.Head("/{path:*}", renderEnv, assetHandler)
@@ -164,7 +175,7 @@ func SPAHandler(router vigo.Router, uiFS embed.FS, args ...string) func(*vigo.X)
 // UFS handler 首次请求 resolveSpa 等价）；debug 下改 root.html 需重启才反映到
 // 该挂载点（WrapUI 本体走 handler FS 直读，不受影响）。
 func SpaConfig(router vigo.Router, uiFS embed.FS) (string, []byte, func() map[string]any) {
-	attrsFn := func() map[string]any { return map[string]any{"scoped": router.String()} }
+	attrsFn := func() map[string]any { return shellAttrs(router.String()) }
 	debug := os.Getenv("debug")
 	current := utils.CurrentDir(1)
 	if debug != "" && current != "" {
@@ -199,7 +210,7 @@ func spaHandler(router vigo.Router, uiFS embed.FS, current string, args ...strin
 		// （handler 默认 max-age=600，会让 JS/JSON 吃十分钟旧缓存）。
 		lfs = os.DirFS(path.Join(current, "ui"))
 		fileHandler = static.NewHandler(lfs, static.WithSPA("root.html", nil, func() map[string]any {
-			return map[string]any{"scoped": router.String()}
+			return shellAttrs(router.String())
 		}), static.WithCacheControl("no-store"))
 	} else {
 		lfs, err = fs.Sub(uiFS, "ui")
@@ -211,7 +222,7 @@ func spaHandler(router vigo.Router, uiFS embed.FS, current string, args ...strin
 		version = manifestVersion(etags)
 		lfs = withModuleManifest(lfs, etags)
 		fileHandler = static.NewHandler(lfs, static.WithSPA("root.html", nil, func() map[string]any {
-			return map[string]any{"scoped": router.String()}
+			return shellAttrs(router.String())
 		}), static.WithETagCache(etags), moduleCacheControl(), static.WithSPACacheControl(cacheRevalidate))
 	}
 	renderEnv := func(x *vigo.X) {
