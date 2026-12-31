@@ -9,8 +9,6 @@ import {
   resourceKey,
   resourceMatcher,
   versionedHref,
-  bootstrapHref,
-  withinModule,
 } from './resource.js'
 import { bumpImportEpoch } from './imports.js'
 import moduleContextManager from './module.js'
@@ -30,15 +28,11 @@ import { templateRef } from './url.js'
 class ResourceLoader {
   loadedLinks = new Set()
   loadedStyles = new Set()
-  moduleManager = null   // 跨模块资源的版本号要查目标模块（TemplateLoader 注入）
+  moduleManager = null   // 模板内跨模块资源解析
 
-  // 模板资源请求的缓存键：同模块用本模块版本，跨模块用目标模块已知的版本；
-  // 都没有则用干净 URL。
-  versioned(href, resources) {
-    return (
-      versionedHref(href, resources, this.moduleManager?.versionFor(href) || '') ||
-      href
-    )
+  // 模板内脚本/外链/样式资源的请求 URL：命中 manifest 逐文件 hashes 时带 ?__v=<fileHash>。
+  versioned(href) {
+    return versionedHref(href) || href
   }
 
   loadStyle(text, source) {
@@ -73,7 +67,7 @@ class ResourceLoader {
       if (!script?.src) continue
       // source 保持干净 URL（诊断与相对解析基准）；网络请求才带版本键。
       const source = resources.resolve(script.src, { from: descriptor.url }).href
-      script.code = await resources.text(this.versioned(source, resources))
+      script.code = await resources.text(this.versioned(source))
       assertCurrent?.()
       script.source = source
     }
@@ -83,7 +77,7 @@ class ResourceLoader {
         if (head.src) {
           const src = resources.resolve(head.src).href
           await execution.externalScript(
-            this.versioned(src, resources),
+            this.versioned(src),
             head.type
           )
         } else if (head.code)
@@ -109,7 +103,7 @@ class ResourceLoader {
         } else if (!this.loadedLinks.has(href)) {
           const link = document.createElement('link')
           for (const [name, value] of head.attrs) link.setAttribute(name, value)
-          link.href = this.versioned(href, resources)
+          link.href = this.versioned(href)
           this.loadedLinks.add(href)
           document.head.appendChild(link)
         }
@@ -303,19 +297,11 @@ export class TemplateLoader {
   }
 
   async doFetchUI(fetchUrl, resources, owner, assertCurrent) {
-    // 版本已知（目标模块的版本）→ 带版本 URL，内容在该版本内不变，浏览器与 CDN
-    // 都可以直接缓存。同模块但无版本（debug / 不发版本的挂载点）→ 干净 URL +
-    // no-cache，与旧行为一致。版本未知（跨模块首次接触 / 目标已失效）→ 随机 `__v`
-    // + no-cache，保证回源并从响应头学到对方当前版本号。描述符始终用干净
-    // 的 fetchUrl（ref / 缓存键 / 相对解析基准都不带版本参数）。
-    const versioned = versionedHref(
-      fetchUrl,
-      resources,
-      this.moduleManager.versionFor(fetchUrl)
-    )
-    const address =
-      versioned ||
-      (withinModule(resources, fetchUrl) ? fetchUrl : bootstrapHref(fetchUrl))
+    // 有逐文件内容哈希 → 带 ?__v=<fileHash>（内容在该 hash 内不变，可长缓存，cache: 'default'）；
+    // 没有（未进 hash 表 / UFS 动态模块 / debug 磁盘直读）→ 裸 URL + no-cache 重验证。
+    // 描述符始终用干净 fetchUrl（ref / 缓存键 / 相对解析基准都不带版本参数）。
+    const versioned = versionedHref(fetchUrl)
+    const address = versioned || fetchUrl
     const detail = { template: new URL(fetchUrl).pathname }
     markTimeline('vhtml:template-fetch-start', detail)
     let lease

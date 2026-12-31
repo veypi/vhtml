@@ -67,7 +67,7 @@ export class NativeExecutor {
   }
   import(source) {
     const href = this.resources.resolve(source).href
-    return importNative(versionedHref(href, this.resources) || href)
+    return importNative(versionedHref(href) || href)
   }
   async environment(mod, context, discovered) {
     if (discovered === false) return

@@ -87,24 +87,45 @@ export class ResourceError extends Error {
   }
 }
 
-// ---- 版本化缓存键（CDN / 浏览器缓存失效）----
+// ---- 逐文件哈希缓存键（CDN / 浏览器缓存失效）----
 //
-// 挂载点回 `vhtml-version` 响应头（由该挂载点内容派生）。模块从首次响应
-// 学到版本后，同模块的 GET 追加稳定的 `?__v=<version>`：URL 变即缓存键变，旧
-// 版本内容自然失效；带版本的 URL 在该版本内内容不变，可被长缓存。源站不按
-// 版本存多份——它只按 path 取当前文件，query 对它无感。
-// 版本未知（模块引导请求 / debug 磁盘直读）时不追加：引导请求由 bootstrapHref
-// 带一次性随机 `__v` 值保证回源，否则会从缓存里的旧响应学到旧版本号。
-// 框架缓存参数只有 `__v` 一个（与 `__ve`/`__vr` 同档，不撞应用自己的 query）：
-// ESA 等 CDN 的缓存键只保留 `__v`、忽略其它参数——若引导用别的参数名，nonce 会被
-// CDN 忽略而直接 HIT 旧的 env.js 缓存，从旧响应头学到旧版本号，后续 `?__v=` 全部失效。
+// embed 挂载点的 manifest.json 下发逐文件内容哈希 hashes（模块相对路径 →
+// sha1 前 12 位 hex）。manifest 加载后通过 registerModuleHashes 登记到本注册表
+// （避免 resource.js 反向 import manifest.js 形成循环依赖）。此后同源 GET/HEAD
+// 命中某模块最长前缀根的 hashes 时追加 `?__v=<fileHash>`：URL 变即缓存键变，
+// 内容在该 hash 内不变，浏览器与 CDN 可长缓存。源站只按 path 取当前文件。
+// 查不到、跨源或调用方已显式带 `__v` → 返回 null，调用方原样使用裸 URL。
+// 框架缓存参数只有 `__v` 一个（与 `__ve`/`__vr` 同档）：ESA 等 CDN 缓存键只保留
+// `__v`、忽略其它参数。
 export const VERSION_PARAM = '__v'
 
-const VERSION_RE = /^[A-Za-z0-9._-]{1,64}$/
+const HASH_RE = /^[0-9a-f]{12}$/
+const hashModules = new Map()
 
-export function normalizeVersion(value) {
-  const version = String(value ?? '').trim()
-  return VERSION_RE.test(version) ? version : ''
+function normalizeFileHash(value) {
+  return typeof value === 'string' && HASH_RE.test(value) ? value : ''
+}
+
+export function registerModuleHashes(scoped, hashes) {
+  const key = normalizeScoped(scoped)
+  const identity = moduleIdentity(key, window.location.origin)
+  const rootPath = new URL(identity.root).pathname
+  const clean = Object.create(null)
+  if (hashes && typeof hashes === 'object') {
+    for (const [name, hash] of Object.entries(hashes)) {
+      if (normalizeFileHash(hash)) clean[name] = hash
+    }
+  }
+  hashModules.set(key, { origin: identity.origin, rootPath, hashes: clean })
+}
+
+// removeModuleHashes() 不带参数清空全部；带 scoped 时精确移除该模块项。
+export function removeModuleHashes(scoped) {
+  if (scoped === undefined || scoped === null) {
+    hashModules.clear()
+    return
+  }
+  hashModules.delete(normalizeScoped(scoped))
 }
 
 function cacheKeyHref(href, param, value) {
@@ -133,22 +154,36 @@ export function withinModule(resources, href) {
   }
 }
 
-// 版本号必须属于 URL 所属的模块：同模块用本模块版本；跨模块用目标模块的版本
-// （targetVersion，调用方从模块注册表查）——带错模块的版本，对方换号时键不变。
-// 无版本（未知 / 失效待重建 / 跨源）→ null，调用方按无版本处理。
-export function versionedHref(href, resources, targetVersion = '') {
-  const version = withinModule(resources, href)
-    ? resources?.meta?.version
-    : targetVersion
-  if (!version) return null
-  return cacheKeyHref(href, VERSION_PARAM, version)
-}
-
-// 引导请求（模块首次接触）：在 `__v` 上放一次性随机值，保证穿过 CDN/浏览器缓存
-// 回源（ESA 缓存键保留 `__v`，随机值必为新键）——当前版本号只能从回源响应头里学。
-export function bootstrapHref(href) {
-  const nonce = Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
-  return cacheKeyHref(href, VERSION_PARAM, nonce) || href
+// 单参数版本化入口：同源且 URL 落在某已登记模块的根路径内、且模块相对路径在
+// 该模块 hashes 表中有合法文件 hash 时，返回带 `?__v=<fileHash>` 的 URL；
+// 否则返回 null（跨源 / 已显式带 __v / 不在 hash 表内 / 无匹配模块）。
+export function versionedHref(href) {
+  let url
+  try {
+    url = new URL(href, window.location.origin)
+  } catch (_) {
+    return null
+  }
+  if (url.origin !== window.location.origin || url.searchParams.has(VERSION_PARAM)) {
+    return null
+  }
+  let best = null
+  for (const entry of hashModules.values()) {
+    if (entry.origin !== url.origin) continue
+    if (!url.pathname.startsWith(entry.rootPath)) continue
+    if (!best || entry.rootPath.length > best.rootPath.length) best = entry
+  }
+  if (!best) return null
+  let rel
+  try {
+    rel = decodeURIComponent(url.pathname.slice(best.rootPath.length))
+  } catch (_) {
+    return null
+  }
+  if (!rel || rel.split('/').includes('..')) return null
+  const hash = best.hashes[rel]
+  if (!hash) return null
+  return cacheKeyHref(href, VERSION_PARAM, hash)
 }
 
 export function moduleIdentity(scoped, origin) {
@@ -194,7 +229,6 @@ export function readModuleMeta(response, entryURL) {
   return Object.freeze({
     ...identity,
     unsafe,
-    version: normalizeVersion(response.headers.get('vhtml-version')),
   })
 }
 
@@ -225,7 +259,6 @@ export class ModuleResources {
     this.meta = Object.freeze({
       ...moduleIdentity(meta.scoped, meta.origin),
       unsafe: !!meta.unsafe,
-      version: normalizeVersion(meta.version),
     })
     this.#root = new URL(this.meta.root)
     this.#fetch =
@@ -308,7 +341,7 @@ export class ModuleResources {
     const method = String(init.method || sourceRequest?.method || 'GET').toUpperCase()
     const address =
       method === 'GET' || method === 'HEAD'
-        ? versionedHref(resource.href, this) || resource.href
+        ? versionedHref(resource.href) || resource.href
         : resource.href
     const external = init.signal || sourceRequest?.signal
     const abort = () => controller.abort(external.reason)

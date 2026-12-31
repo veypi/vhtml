@@ -21,6 +21,7 @@ import (
 type moduleManifest struct {
 	Schema int                 `json:"schema"`
 	Deps   map[string][]string `json:"deps"`
+	Hashes map[string]string   `json:"hashes"`
 }
 
 var (
@@ -113,7 +114,7 @@ func addManifestEdge(fsys fs.FS, deps map[string]map[string]bool, source, specif
 // buildModuleManifest returns nil when the module did not opt in or the static
 // opt-in is not schema 1. Scanning is deliberately best effort: an unparsed or
 // missing dependency merely falls back to the existing runtime import tree.
-func buildModuleManifest(fsys fs.FS) []byte {
+func buildModuleManifest(fsys fs.FS, hashes map[string]string) []byte {
 	raw, err := fs.ReadFile(fsys, "manifest.json")
 	if err != nil {
 		return nil
@@ -154,7 +155,10 @@ func buildModuleManifest(fsys fs.FS) []byte {
 		sort.Strings(items)
 		deps[source] = items
 	}
-	data, err := json.Marshal(moduleManifest{Schema: 1, Deps: deps})
+	if hashes == nil {
+		hashes = map[string]string{}
+	}
+	data, err := json.Marshal(moduleManifest{Schema: 1, Deps: deps, Hashes: hashes})
 	if err != nil {
 		return nil
 	}
@@ -191,8 +195,8 @@ func (i generatedManifestInfo) ModTime() (t time.Time) { return }
 func (i generatedManifestInfo) IsDir() bool            { return false }
 func (i generatedManifestInfo) Sys() any               { return nil }
 
-func withModuleManifest(fsys fs.FS, etags map[string]string) fs.FS {
-	data := buildModuleManifest(fsys)
+func withModuleManifest(fsys fs.FS, etags map[string]string, hashes map[string]string) fs.FS {
+	data := buildModuleManifest(fsys, hashes)
 	if data == nil {
 		return fsys
 	}

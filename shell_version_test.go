@@ -1,6 +1,7 @@
 package vhtml
 
 import (
+	"encoding/json"
 	"net/http"
 	"os"
 	"strings"
@@ -17,15 +18,36 @@ func TestShellFrameworkEntryCarriesVersionParam(t *testing.T) {
 		t.Fatal("frameworkVersion is empty in embed build")
 	}
 
-	// frameworkVersion 必须与 /v/vhtml.min.js 响应头的 vhtml-version 一致。
+	// frameworkVersion 是 vhtml.min.js 自身在 /v manifest hashes 里的文件 hash，
+	// 不再下发 vhtml-version 响应头。
 	frameworkRoot := vigo.NewRouter()
 	frameworkRoot.Extend("v", Router)
 	entry := requestRouter(t, frameworkRoot, http.MethodGet, "/v/vhtml.min.js", nil)
 	if entry.Code != http.StatusOK {
 		t.Fatalf("GET /v/vhtml.min.js = %d", entry.Code)
 	}
-	if got := entry.Header().Get("Vhtml-Version"); got != frameworkVersion {
-		t.Fatalf("Vhtml-Version = %q, want frameworkVersion %q", got, frameworkVersion)
+	if got := entry.Header().Get("Vhtml-Version"); got != "" {
+		t.Fatalf("Vhtml-Version header must be removed, got %q", got)
+	}
+
+	manifestRes := requestRouter(t, frameworkRoot, http.MethodGet, "/v/manifest.json", nil)
+	if manifestRes.Code != http.StatusOK {
+		t.Fatalf("GET /v/manifest.json = %d", manifestRes.Code)
+	}
+	var manifest moduleManifest
+	if err := json.Unmarshal(manifestRes.Body.Bytes(), &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if got := manifest.Hashes["vhtml.min.js"]; got != frameworkVersion {
+		t.Fatalf("hashes[vhtml.min.js] = %q, want frameworkVersion %q", got, frameworkVersion)
+	}
+
+	versioned := requestRouter(t, frameworkRoot, http.MethodGet, "/v/vhtml.min.js?__v="+frameworkVersion, nil)
+	if versioned.Code != http.StatusOK || versioned.Header().Get("Cache-Control") != cacheImmutable {
+		t.Fatalf("GET /v/vhtml.min.js?__v=<hash> = %d Cache-Control=%q, want 200 immutable", versioned.Code, versioned.Header().Get("Cache-Control"))
+	}
+	if versioned.Body.String() != entry.Body.String() {
+		t.Fatal("versioned vhtml.min.js body differs from unversioned body")
 	}
 
 	// WrapUI 壳：模板入口必须带 ?__v=<frameworkVersion>。

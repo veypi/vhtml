@@ -4,7 +4,7 @@ import { setupDom } from './harness.js'
 
 setupDom()
 
-const { ModuleResources } = await import('../src/resource.js')
+const { ModuleResources, versionedHref } = await import('../src/resource.js')
 const { ModuleContextManager } = await import('../src/module.js')
 const { NativeExecutor } = await import('../src/execution/native.js')
 const {
@@ -18,7 +18,6 @@ function resources(scoped = '/mod', unsafe = false) {
     scoped,
     origin: 'http://localhost',
     unsafe,
-    version: 'v1',
   })
 }
 
@@ -70,6 +69,14 @@ test('env and template preloads match native/setup URL identity and never execut
       'page.html': ['a.js'],
       'routes.js': ['b.js'],
     },
+    hashes: {
+      'env.js': '111111111111',
+      'a.js': '222222222222',
+      'b.js': '333333333333',
+      'c.js': '444444444444',
+      'page.html': '555555555555',
+      'routes.js': '666666666666',
+    },
   }))
   const store = new ModuleManifests()
   const native = resources()
@@ -79,17 +86,21 @@ test('env and template preloads match native/setup URL identity and never execut
     store.prepare(native, 'http://localhost/mod/page.html', 'template')
     store.prepare(native, 'http://localhost/mod/routes.js', 'routes')
     assert.deepEqual(preloadURLs().sort(), [
+      // env 入口自身、template depth 1、routes 入口自身带文件 hash；传递依赖一律裸 URL
+      'http://localhost/mod/env.js?__v=111111111111',
+      'http://localhost/mod/a.js?__v=222222222222',
+      'http://localhost/mod/routes.js?__v=666666666666',
       'http://localhost/mod/a.js',
-      'http://localhost/mod/a.js?__v=v1',
       'http://localhost/mod/b.js',
       'http://localhost/mod/c.js',
-      'http://localhost/mod/env.js?__v=v1',
-      'http://localhost/mod/routes.js?__v=v1',
     ].sort())
     // Calling prepare again shares the same preload identities.
     store.prepare(native, 'env.js', 'env')
     assert.equal(preloadURLs().length, 6)
     assert.equal(document.querySelectorAll('script').length, 0)
+    // clearScoped 同步移除 hash 注册表：清空后 versionedHref 不再命中
+    store.clearScoped('/mod')
+    assert.equal(versionedHref('http://localhost/mod/a.js'), null)
   } finally {
     store.clear()
     globalThis.fetch = original

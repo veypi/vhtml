@@ -52,27 +52,27 @@
 
 ## 可选 manifest 依赖预载
 
-模块 UI 根放置 `{ "schema": 1 }` 即启用 `GET {moduleRoot}/manifest.json`。embed 构建启动时从实际 `.js/.mjs` 与 HTML `<script setup>` 的静态 import 生成 `deps`；动态 `import()`、裸包、外链、`@/` 与模块外路径不进入提示图。静态文件也可以手写 `deps` 补充提示，但不承担版本、权限或执行事实。
+模块 UI 根放置 `{ "schema": 1 }` 即启用 `GET {moduleRoot}/manifest.json`。embed 构建启动时从实际 `.js/.mjs` 与 HTML `<script setup>` 的静态 import 生成 `deps`，并为所有静态文件生成逐文件内容哈希表 `hashes`（模块相对路径不带前导 `/`，值为内容 sha1 的前 12 位 hex；排除 `manifest.json` 与 `root.html`）。动态 `import()`、裸包、外链、`@/` 与模块外路径不进入 `deps` 提示图；`hashes` 只参与缓存键，不承担权限或执行事实。
 
-- manifest 与现有 env 探测并行获取；404、超时、坏 JSON、未知 schema 都只回退原加载树，不阻塞正式初始化。
+- manifest 自身始终用裸 URL + `cache: 'no-cache'` 获取，与模块初始化并行、不阻塞关键路径；404、超时、坏 JSON、未知 schema 只回退原加载树。加载成功后调用 `resource.js` 的 `registerModuleHashes(scoped, hashes)` 写入模块内 hash 注册表，失效（`clear`/`clearScoped`）或重新加载时同步 `removeModuleHashes`。
 - 客户端只在普通模块中预载 env/routes 的原生 ESM 图及模板 setup 图；unsafe 不使用宿主 DOM 预载。
-- 预载只插入去重且有数量上限的 `modulepreload`，不执行 env/setup，不改变 `v → vb`、Profile 或组件生命周期顺序。JS 直接 import 与传递依赖沿用各自的 `__v`/干净 URL 规则，避免另造模块身份。
-- `clear()` / `clearScoped()` 同步失效 manifest 与预载链接。`__vhtml_dev.manifest` 提供计数，`timeline` 记录 manifest 就绪与预载数量。
-- debug 磁盘模式只直出静态 manifest，不做启动期扫描；生产优化版与普通静态文件一样 `no-cache`，缺失裸 404 时不参与 SPA 回退。
+- 预载只插入去重且有数量上限的 `modulepreload`，不执行 env/setup。预载 URL 与真实请求严格一致：`env.js` 入口本身、`kind==='template'` 的 depth 1 依赖用 `versionedHref(href) || href`；其余传递依赖真实 import 是裸 URL，预载也一律用裸 URL。
+- `clear()` / `clearScoped()` 同步失效 manifest、hash 注册表与预载链接。`__vhtml_dev.manifest` 提供计数，`timeline` 记录 manifest 就绪与预载数量。
+- debug 磁盘模式只直出静态 manifest，不做启动期扫描也不下发 `hashes`（前端按未命中 hash 表处理）；生产 `manifest.json` 本身始终 `no-cache` 且即使带 `__v` 也不给 `immutable`。
 
 回归：`test/manifest.test.js`、`manifest_test.go`。可控 RTT 模型运行 `npm run bench:manifest -- --runs=7 --latency=25`；真实 UI 扫描运行 `VHTML_MANIFEST_BENCH_DIR=/path/to/ui go test -run '^$' -bench '^BenchmarkBuildModuleManifestDir$' -benchtime=10x .`。模型结果不代表浏览器 FCP/LCP，生产验收仍需测量网络排队、传输与首屏时间。
 
 ## 缓存键与版本
 
-资源地址有两个身份：逻辑身份（path + 应用自己的 query）与缓存键（附加框架参数）。两者分开，规则如下。
+资源地址有两个身份：逻辑身份（path + 应用自己的 query）与缓存键（附加框架参数 `__v`）。两者分开，规则如下。
 
-- 后端 embed 挂载点按内容哈希派生版本号，通过 `vhtml-version` 响应头下发（含 `/v/vhtml.min.js` 专用路由，同样挂 `renderEnv`）；debug 磁盘直读不发版本号，改发 `Cache-Control: no-store`（改完刷新即见）。
-- SPA 壳模板经 `shellAttrs` 注入 `frameworkVersion`（`/v` 框架内容版本，区别于业务 UI 的 `version`）：壳入口写 `vhtml.min.js{{with .frameworkVersion}}?__v={{.}}{{end}}`。无后缀壳路由在 CDN/ESA 侧走动态 bypass 每次回源，因此框架升级后入口 URL 的 `?__v=` 自动换键，无需手动刷 `/v/` 入口缓存。
-- 前端从响应头学到版本号后，同模块的 GET 请求追加 `?__v=<version>`。`__v` 仅用于模块 URL 身份与浏览器缓存键；CDN 可能忽略 query，所以普通路径（包括带 `?__v=` 的 URL）一律 `Cache-Control: no-cache` + ETag 重验证，只有文件名自带内容哈希的构建产物（如 `index-XXXXXXXX.js`）按路径给 `immutable`；SPA 壳响应（含目录请求回退到壳）独立 `no-cache`。304 响应同样携带 `Cache-Control` 与 `ETag`。源站只按 path 取当前文件，不按版本存多份。
-- 跨模块引用用目标模块的版本号：`ModuleContextManager.versionFor` 按最长前缀匹配已知模块。
-- 版本未知时（跨模块首次接触、模块失效重建）走引导请求：`?__v=<一次性随机值>` + `no-cache`，保证回源并从当前响应头学到版本号。框架缓存参数只有 `__v` 一个，不另设 nonce 参数名——CDN（如 ESA）缓存键只保留 `__v`、忽略其它参数，另设参数名会让引导请求直接命中旧缓存并从旧响应头学到旧版本号。
-- 非 GET 的写入与信标请求不改 URL；`templateRef` 剔除 `__v`（含引导随机值），保证组件 ref 与槽规则键跨版本稳定。
-- 模块失效（`clear` / `clearScoped`）后版本号标记为待刷新，重建时重新探测，避免继续用旧版本键请求旧内容。
+- **embed only、无兼容层**：逐文件哈希缓存只作用于 `go:embed` 模块挂载点——`vhtml` 的 `/v`（`init()`）与 `spaHandler`（`WrapUI`/`SPAHandler`/`SpaConfig` 的 embed 非 debug 分支）。UFS 动态文件（公开/私有技能 `ui/`、`/fs/cloud`）与 debug 磁盘直读不进该机制：不带 `__v`，走现有静态 handler + ETag/304（私有/dev 继续 `no-store`）。
+- **`vhtml-version` 响应头已删除**：模块总版本、`meta.version`、`normalizeVersion`、`bootstrapHref` 随机引导与 `ModuleContextManager.versionFor`/`_staleVersions` 均已移除。缓存键的唯一来源是 `manifest.json` 的 `hashes` 表，经 `resource.js` 的 `registerModuleHashes`/`removeModuleHashes` 同步，由单参数入口 `versionedHref(href)` 统一查询。
+- **源站缓存策略（`moduleCacheControl(hashes)`）**：文件名自带内容哈希的构建产物（`index-XXXXXXXX.js` 等 `contentHashedPath`）一律 `public, max-age=31536000, immutable`；`__v` 恰好一个且等于 `hashes[去前导斜杠后的 path]` 的请求同样给 `public, max-age=31536000, immutable`；其余一律 `no-cache`。ETag 始终保留，304 响应也携带 `Cache-Control` 与 `ETag`；SPA 壳响应独立 `no-cache`，源站只按 path 取当前文件、不按版本存多份。
+- **前端请求规则**：`versionedHref(href)` 仅在 URL 同源、落在某已登记模块最长前缀根内且相对路径命中该模块 `hashes`（合法 12 位 hex）时返回带 `?__v=<fileHash>` 的 URL；跨源、未收录或调用方已显式带 `__v` 返回 `null`。`ModuleResources.open` 的 GET/HEAD、`loader` 模板请求（有 hash 用 `cache: 'default'`，无 hash 用裸 URL + `cache: 'no-cache'`）、`importModule` 与 `NativeExecutor.import` 都走 `versionedHref(url) || url`。未进 hash 表的裸 URL 享受「页内内存缓存（模板描述符 Map / 浏览器模块表）+ 跨页 ETag 304」兜底。
+- **通用 CDN 一句话规则**：**带 `__v` 按 `path+__v` 长缓存，其余遵循源站 `Cache-Control`**。由于只有 `__v` 恰好等于文件当前内容 hash 时才带它，CDN 即使忽略源站 304 也可安全长缓存——内容一旦变化 `__v` 必变，天然换键。
+- SPA 壳入口仍由 `shellAttrs` 注入 `frameworkVersion`，其值改为 `hashes["vhtml.min.js"]`（`vhtml.min.js` 文件自身的哈希）：壳模板 `vhtml.min.js{{with .frameworkVersion}}?__v={{.}}{{end}}` 保持不变（aic/vbase 壳模板不用改），非 debug 下 `/v/vhtml.min.js` 走静态 handler 使该 URL 吃到 `immutable`。
+- `env.js` 探测仅在模块首次元信息未知时发生，使用裸 URL + `cache: 'no-cache'`，只读 `vhtml-scoped` / `vhtml-unsafe` 与判 `envFound`；非 GET 写入与信标请求不改 URL、不强改 `init.cache`；`templateRef` 继续剔除 `__v`，保证组件 ref 与槽规则键跨版本稳定。
 
 ## DOM 与写入
 

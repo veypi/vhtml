@@ -16,7 +16,6 @@ import {
   normalizeScoped,
   resourceMatcher,
   platformResources,
-  bootstrapHref,
 } from './resource.js'
 export { normalizeScoped, getModulePath } from './resource.js'
 import { moduleRecord, registerModule } from './execution/context.js'
@@ -241,9 +240,6 @@ export class ModuleContextManager {
     this.modMap = new Map()
     this.moduleMetadata = new Map()
     this.manifests = new ModuleManifests()
-    // 版本号待刷新集合：失效（clear / clearScoped）后的模块重建时必须重新探测
-    // 版本号；策略记录（scoped / unsafe）不动，仍以首次为准。
-    this._staleVersions = new Set()
     this._globalAliases = Object.freeze({})
     // host 特权档（profile 规则表）：优先级最高的 alias 表，仅根模块 env
     // 可经 addPrimaryAlias 注册；clearScoped 不清（与全局层同生命周期）
@@ -292,9 +288,6 @@ export class ModuleContextManager {
     const entries = [...this.modMap.values()]
     this.modMap.clear()
     this.manifests.clear()
-    // 元数据里的策略记录保留（首次为准）；版本号标记为待刷新：重建时重新探测，
-    // 否则会继续用旧版本号请求（CDN 里旧键的内容还在）。
-    for (const key of this.moduleMetadata.keys()) this._staleVersions.add(key)
     for (const entry of entries) entry.execution?.retire?.()
     this._globalAliases = Object.freeze({})
     this._primaryAliases = Object.freeze({})
@@ -327,38 +320,12 @@ export class ModuleContextManager {
         entry.execution?.retire?.()
       }
     }
-    // 同上：失效模块的版本号标记为待刷新，重建时重新探测当前版本。
-    for (const key of this.moduleMetadata.keys())
-      if (matches(address(key))) this._staleVersions.add(key)
     this.manifests.clearScoped(prefix)
   }
 
   preloadTemplate(mod, source) {
     const resources = moduleRecord(mod)?.resources
     if (resources) this.manifests.prepare(resources, source, 'template')
-  }
-
-  /**
-   * 已知模块里覆盖该地址的最长前缀模块的版本号（根模块覆盖全部地址）。
-   * 未知或已失效待重建 → ''（调用方按无版本处理；跨模块时走带随机 `__v` 的引导请求重新学）。
-   */
-  versionFor(href) {
-    let pathname
-    try {
-      pathname = new URL(href, window.location.origin).pathname
-    } catch (_) {
-      return ''
-    }
-    let best = null
-    for (const key of this.moduleMetadata.keys()) {
-      const hit =
-        key === ''
-          ? pathname.startsWith('/')
-          : pathname === key || pathname.startsWith(key + '/')
-      if (hit && (best === null || key.length > best.length)) best = key
-    }
-    if (best === null || this._staleVersions.has(best)) return ''
-    return this.moduleMetadata.get(best)?.version || ''
   }
 
   async getModule(scoped = '', metadata = null, patch = {}, ancestors = []) {
@@ -393,38 +360,31 @@ export class ModuleContextManager {
       try {
         markTimeline('vhtml:module-start', { scoped })
         this.assertCurrent(entry)
-        // 策略记录（scoped / unsafe）以首次为准，不随后续响应改写；版本号是
-        // 缓存键事实：失效重建（clear / clearScoped）后必须重新探测，否则会继续
-        // 用旧版本号请求（CDN 里旧键的内容还在）。
+        // 策略记录（scoped / unsafe）以首次为准，不随后续响应改写；缓存键版本
+        // 由 manifest.json 的逐文件 hashes 表经 resource.js 注册表提供。
         meta = this.moduleMetadata.get(scoped) || meta
         let envFound
-        if (!meta || this._staleVersions.has(scoped)) {
+        if (!meta) {
           const identity = moduleIdentity(scoped, window.location.origin)
           const url = identity.root + 'env.js'
-          // 引导请求：随机 `__v` + no-cache 保证回源（CDN 忽略其它参数名）——版本号只能从当前响应头学，
-          // 命中缓存会学到旧版本号。import() 本身拿不到响应头，所以探测不能省。
-          const response = await fetch(bootstrapHref(url), {
+          // 仅在首次元信息未知时探测 env.js（裸 URL + no-cache），读 vhtml-scoped /
+          // vhtml-unsafe 与判 envFound；不发随机 ?__v=。
+          const response = await fetch(url, {
             redirect: 'error',
             cache: 'no-cache',
             signal: AbortSignal.timeout(10000),
           })
           try {
             const probed = readModuleMeta(response, url)
-            if (!meta) {
-              meta = response.headers.has('vhtml-scoped')
-                ? probed
-                : {
-                    ...identity,
-                    unsafe: probed.unsafe,
-                    version: probed.version,
-                  }
-            } else if (probed.version) {
-              meta = { ...meta, version: probed.version }
-            }
+            meta = response.headers.has('vhtml-scoped')
+              ? probed
+              : {
+                  ...identity,
+                  unsafe: probed.unsafe,
+                }
             if (!response.ok && response.status !== 404)
               throw new Error(`HTTP ${response.status}: ${url}`)
             envFound = response.ok
-            this._staleVersions.delete(scoped)
           } finally {
             response.body?.cancel().catch(() => {})
           }
@@ -432,9 +392,6 @@ export class ModuleContextManager {
         this.assertCurrent(entry)
         entry.meta = Object.freeze(meta)
         this.moduleMetadata.set(scoped, entry.meta)
-        // $mod.version 统一可用（探测路径与模板响应路径同源），应用自写 URL
-        // 也能据此带版本键。
-        if (meta.version) patch = { ...patch, version: meta.version }
         const resources = new ModuleResources(meta)
         entry.resources = resources
         if (!meta.unsafe && envFound !== false) {

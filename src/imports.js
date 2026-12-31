@@ -82,8 +82,8 @@ export function importModule(specifier, runtime = {}, source = '') {
     .href
   const url = new URL(resources.resolve(specifier, { from }).href)
   if (!/\.[^/]+$/.test(url.pathname)) url.pathname += '.js'
-  // 缓存键带模块版本（版本未知时原样：模块图不因无版本而退化）。
-  return importNative(versionedHref(url.href, resources) || url.href)
+  // 缓存键带文件级内容哈希（hash 表未收录时原样用裸 URL）。
+  return importNative(versionedHref(url.href) || url.href)
 }
 
 export async function parseImports(code, data = {}, runtime = {}, source = '') {
