@@ -148,15 +148,26 @@ func init() {
 		x.Header().Set("vhtml-scoped", Router.String())
 		x.Header().Set("vhtml-debug", debug)
 	}
-	assetHandler := vigo.MountHandler(Router, static.NewHandler(lfs, opts...))
+	staticHandler := static.NewHandler(lfs, opts...)
+	assetHandler := vigo.MountHandler(Router, staticHandler)
 	if srcMode {
 		// srcMode 下 vhtml.min.js 映射到 src/index.js（由 MinJSHandler 处理）。
 		Router.Get("vhtml.min.js", renderEnv, entryHandler)
 		Router.Head("vhtml.min.js", renderEnv, entryHandler)
 	} else {
-		// embed 下统一走静态 handler：带 ETag 与逐文件 hash 缓存策略。
-		Router.Get("vhtml.min.js", renderEnv, assetHandler)
-		Router.Head("vhtml.min.js", renderEnv, assetHandler)
+		// 精确路由 vhtml.min.js 不是 :path catch-all，不能交给 MountHandler 按静态
+		// router.String() 做 StripPrefix：同一 Router 可同时挂载在 /v 与嵌套 /vb/v，
+		// 静态挂载前缀只能代表其中一处。这里固定以根相对名交给底层 staticHandler，
+		// 完整保留 ETag / __v 内容哈希缓存 / 304 语义且与挂载深度无关。
+		entryAssetHandler := func(x *vigo.X) {
+			req := *x.Request
+			u := *x.Request.URL
+			u.Path = "/vhtml.min.js"
+			req.URL = &u
+			staticHandler.ServeHTTP(x, &req)
+		}
+		Router.Get("vhtml.min.js", renderEnv, entryAssetHandler)
+		Router.Head("vhtml.min.js", renderEnv, entryAssetHandler)
 	}
 	Router.Get("/{path:*}", renderEnv, assetHandler)
 	Router.Head("/{path:*}", renderEnv, assetHandler)
