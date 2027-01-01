@@ -11,7 +11,7 @@
  *                     layout 外壳缓存（视图所有）、页缓存 LRU、$router 运行时入口
  */
 
-export { createMemoryHistory, registerRouterHistory } from './router/history.js'
+export { createMemoryHistory, registerRouterHistory, setBrowserPopInterceptor } from './router/history.js'
 export { bindAnchorRouter, syncRouterAnchor } from './router/anchor.js'
 export { RouteMatcher, parseUrlString, normalizeRoutesModule } from './router/matcher.js'
 export { prepareLayoutDom } from './router/page.js'

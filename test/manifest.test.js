@@ -85,18 +85,17 @@ test('env and template preloads match native/setup URL identity and never execut
     store.prepare(native, 'env.js', 'env')
     store.prepare(native, 'http://localhost/mod/page.html', 'template')
     store.prepare(native, 'http://localhost/mod/routes.js', 'routes')
+    // ESM 预载一律不带 __v，URL 与真实 importNative 一致（importEpoch=0 时全为裸 URL）
     assert.deepEqual(preloadURLs().sort(), [
-      // env 入口自身、template depth 1、routes 入口自身带文件 hash；传递依赖一律裸 URL
-      'http://localhost/mod/env.js?__v=111111111111',
-      'http://localhost/mod/a.js?__v=222222222222',
-      'http://localhost/mod/routes.js?__v=666666666666',
+      'http://localhost/mod/env.js',
+      'http://localhost/mod/routes.js',
       'http://localhost/mod/a.js',
       'http://localhost/mod/b.js',
       'http://localhost/mod/c.js',
     ].sort())
     // Calling prepare again shares the same preload identities.
     store.prepare(native, 'env.js', 'env')
-    assert.equal(preloadURLs().length, 6)
+    assert.equal(preloadURLs().length, 5)
     assert.equal(document.querySelectorAll('script').length, 0)
     // clearScoped 同步移除 hash 注册表：清空后 versionedHref 不再命中
     store.clearScoped('/mod')

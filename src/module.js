@@ -245,9 +245,10 @@ export class ModuleContextManager {
     // 可经 addPrimaryAlias 注册；clearScoped 不清（与全局层同生命周期）
     this._primaryAliases = Object.freeze({})
     // 槽规则按来源整组替换。不同来源按首次注册顺序叠加，同来源内部保持声明顺序；
-    // override/soft 取最后一条有效规则，append 全部挂载。规则 id 不含 config，
-    // 因而只改配置不会重挂组件。
+    // override/soft 取最后一条有效规则，append 全部挂载。规则 id 不含 config 与 gen：
+    // 同 config 显式重发换 gen 重挂（配合 clearScoped 热刷新），只改 config 保留 gen 原地更新。
     this._slotOverrides = new Map()
+    this._slotOverrideGen = 0
     this._slotOverrideHits = new Map()
     this._slotOverrideErrors = new Map()
     this.slotOverrideVersion = Wrap({v: 0})
@@ -566,6 +567,7 @@ export class ModuleContextManager {
     if (!Array.isArray(rules))
       throw new Error('setSlotOverrides: rules must be an array')
     const source = sourceId.trim()
+    const prevRules = this._slotOverrides.get(source) || []
     const occurrences = new Map()
     const normalized = rules.map((input) => {
       if (!input || typeof input !== 'object' || Array.isArray(input))
@@ -586,13 +588,21 @@ export class ModuleContextManager {
       const base = [source, ref, slot, mode, url].join('\n')
       const occurrence = occurrences.get(base) || 0
       occurrences.set(base, occurrence + 1)
+      const id = `${base}\n${occurrence}`
+      const prev = prevRules.find((rule) => rule.id === id)
+      const sameConfig = prev && JSON.stringify(prev.config) === JSON.stringify(config)
+      const gen = prev && !sameConfig ? prev.gen : ++this._slotOverrideGen
+      // 与 parseRef 的补后缀规则一致：rule.source 直接落成带 .html 的 fetch 地址，
+      // 使 templateLoader.cache 键与 clearComponentStyles 的 matcher 同源。
+      const resolved = platformResources().resolve(url).href
       return Object.freeze({
-        id: `${base}\n${occurrence}`,
+        id,
+        gen,
         sourceId: source,
         component: ref,
         slot,
         url,
-        source: platformResources().resolve(url).href,
+        source: resolved.endsWith('.html') ? resolved : `${resolved}.html`,
         mode,
         config,
       })

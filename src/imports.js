@@ -1,5 +1,5 @@
 import { moduleRecord } from './execution/context.js'
-import { resourcesFor, versionedHref } from './resource.js'
+import { resourcesFor } from './resource.js'
 import { prepareSource } from './execution/source.js'
 import { withTimeout } from './utils.js'
 
@@ -82,8 +82,9 @@ export function importModule(specifier, runtime = {}, source = '') {
     .href
   const url = new URL(resources.resolve(specifier, { from }).href)
   if (!/\.[^/]+$/.test(url.pathname)) url.pathname += '.js'
-  // 缓存键带文件级内容哈希（hash 表未收录时原样用裸 URL）。
-  return importNative(versionedHref(url.href) || url.href)
+  // 原生 ESM 固定使用裸 URL（仅由 importNative 按 importEpoch 追加 __ve），
+  // 不随异步 manifest hashes 到达时机在裸 URL 与 ?__v= 之间翻转成两份模块实例。
+  return importNative(url.href)
 }
 
 export async function parseImports(code, data = {}, runtime = {}, source = '') {

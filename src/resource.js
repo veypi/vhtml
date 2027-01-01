@@ -154,7 +154,8 @@ export function withinModule(resources, href) {
   }
 }
 
-// 单参数版本化入口：同源且 URL 落在某已登记模块的根路径内、且模块相对路径在
+// 单参数版本化入口（仅 fetch 型 GET/HEAD 资源使用，原生 ESM import 不用）：
+// 同源且 URL 落在某已登记模块的根路径内、且模块相对路径在
 // 该模块 hashes 表中有合法文件 hash 时，返回带 `?__v=<fileHash>` 的 URL；
 // 否则返回 null（跨源 / 已显式带 __v / 不在 hash 表内 / 无匹配模块）。
 export function versionedHref(href) {

@@ -208,10 +208,14 @@ async function mountRuleEntry(entry, outlet, runtime, ctx) {
   }
 }
 
+function ruleEntryKey(rule) {
+  return `${rule.id}\n${rule.gen}`
+}
+
 function reconcileBase(dom, state, primary, outletData, runtime, ctx) {
   let nextKey = `fallback:${primary.slotName}`
   if (primary.kind === 'projected') nextKey = `projected:${primary.slotName}:${primary.selected.id}`
-  else if (primary.kind === 'rule') nextKey = `rule:${primary.rule.id}`
+  else if (primary.kind === 'rule') nextKey = `rule:${ruleEntryKey(primary.rule)}`
 
   if (state.baseKey === nextKey) {
     if (primary.kind === 'rule' && state.baseEntry) {
@@ -257,11 +261,12 @@ function reconcileBase(dom, state, primary, outletData, runtime, ctx) {
 function reconcileAppends(dom, state, rules, outletData, runtime, ctx) {
   const alive = new Set()
   for (const rule of rules) {
-    alive.add(rule.id)
-    let entry = state.appendEntries.get(rule.id)
+    const key = ruleEntryKey(rule)
+    alive.add(key)
+    let entry = state.appendEntries.get(key)
     if (!entry) {
       entry = createRuleEntry(dom, outletData, rule)
-      state.appendEntries.set(rule.id, entry)
+      state.appendEntries.set(key, entry)
       dom.appendChild(entry.node)
       void mountRuleEntry(entry, dom, runtime, ctx)
       continue
@@ -269,14 +274,14 @@ function reconcileAppends(dom, state, rules, outletData, runtime, ctx) {
     entry.rule = rule
     entry.data.config = rule.config
   }
-  for (const [id, entry] of state.appendEntries) {
-    if (alive.has(id)) continue
+  for (const [key, entry] of state.appendEntries) {
+    if (alive.has(key)) continue
     disposeEntry(entry)
-    state.appendEntries.delete(id)
+    state.appendEntries.delete(key)
   }
   // appendChild 移动现有节点但不销毁实例；按规则声明顺序统一重排。
   for (const rule of rules) {
-    const entry = state.appendEntries.get(rule.id)
+    const entry = state.appendEntries.get(ruleEntryKey(rule))
     if (entry) dom.appendChild(entry.node)
   }
 }

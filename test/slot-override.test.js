@@ -5,6 +5,7 @@ import { setupDom } from './harness.js'
 setupDom()
 const { default: moduleContextManager } = await import('../src/module.js')
 const { default: VHTML } = await import('../src/index.js')
+const { default: templateLoader } = await import('../src/loader.js')
 
 const HOST_HTML = `<!DOCTYPE html><html><head><title>host</title></head><body>
   <div class="host-box"><vslot name="" vbind="session_id, doSend"><span class="fb">fallback-content</span></vslot></div>
@@ -27,15 +28,21 @@ const SECOND_HTML = `<!DOCTYPE html><html><body>
   <button class="second" @click="count++">{{ label }}:{{ count }}:{{ config.style || '' }}</button>
   </body><script setup>label = 'second'; count = 0; config = {}</script></html>`
 
+let liveHtml = `<!DOCTYPE html><html><body><span class="live">v1</span></body></html>`
+function fixtureFor(pathname) {
+  if (pathname.endsWith('/x/host.html')) return HOST_HTML
+  if (pathname.endsWith('/x/rule.html')) return RULE_HTML
+  if (pathname.endsWith('/x/second.html')) return SECOND_HTML
+  if (pathname.endsWith('/x/live.html')) return liveHtml
+  return null
+}
+
 const HEADERS = new Headers()
 const fetchCount = new Map()
 globalThis.fetch = window.fetch = async (url) => {
-  const u = String(url)
-  fetchCount.set(u, (fetchCount.get(u) || 0) + 1)
-  const text = u.endsWith('/x/host.html') ? HOST_HTML
-    : u.endsWith('/x/rule.html') ? RULE_HTML
-      : u.endsWith('/x/second.html') ? SECOND_HTML
-        : null
+  const raw = String(url)
+  fetchCount.set(raw, (fetchCount.get(raw) || 0) + 1)
+  const text = fixtureFor(new URL(raw, 'http://localhost').pathname)
   return { ok: !!text, status: text ? 200 : 404, headers: HEADERS, text: async () => text || '' }
 }
 const flush = (ms = 80) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -166,7 +173,7 @@ test('规则卸载只在最后一个同 ref 实例消失后释放样式', async 
   assert.ok(document.head.querySelector('style[vref="/x/rule"]'), '另一个 x-rule 仍在使用样式')
 })
 
-test('组件失败可见且记住错误，不因规则重算反复请求', async () => {
+test('组件失败可见且记住错误，不因响应式重算反复请求，显式重发规则按新代际重试', async () => {
   await mountHost()
   setRules([rule('/x/missing.html')])
   await flush(); await flush(); await flush()
@@ -174,15 +181,66 @@ test('组件失败可见且记住错误，不因规则重算反复请求', async
   const errors = moduleContextManager.slotOverrideErrors()
   assert.equal(errors.length, 1)
   assert.equal(errors[0].url, '/x/missing.html')
-  const count = Array.from(fetchCount.entries())
+  const count = () => Array.from(fetchCount.entries())
     .filter(([url]) => url.includes('/x/missing.html'))
     .reduce((sum, [, n]) => sum + n, 0)
-  setRules([rule('/x/missing.html')])
+  const before = count()
+  moduleContextManager.slotOverrideVersion.v++
   await flush(); await flush()
-  const after = Array.from(fetchCount.entries())
-    .filter(([url]) => url.includes('/x/missing.html'))
-    .reduce((sum, [, n]) => sum + n, 0)
-  assert.equal(after, count)
+  assert.equal(count(), before, '纯响应式重算不得重试失败组件')
+  setRules([rule('/x/missing.html')])
+  await flush(); await flush(); await flush()
+  assert.ok(count() > before, '显式重发规则分配新 gen 应重挂重试')
+})
+
+test('clearScoped 后同规则重发按新代际重挂，同 tick 先清后加同样生效', async () => {
+  liveHtml = `<!DOCTYPE html><html><body><span class="live">v1</span></body></html>`
+  await mountHost()
+  setRules([rule('/x/live.html')])
+  await flush(); await flush()
+  assert.equal(text('.live'), 'v1')
+  const firstNode = current.querySelector('.live')
+
+  liveHtml = `<!DOCTYPE html><html><body><span class="live">v2</span></body></html>`
+  templateLoader.clearScoped('/x/live.html', { keepLive: true })
+  setRules([rule('/x/live.html')])
+  await flush(); await flush()
+  assert.equal(text('.live'), 'v2')
+  assert.notEqual(current.querySelector('.live'), firstNode)
+
+  const secondNode = current.querySelector('.live')
+  liveHtml = `<!DOCTYPE html><html><body><span class="live">v3</span></body></html>`
+  templateLoader.clearScoped('/x/live.html', { keepLive: true })
+  setRules([])
+  setRules([rule('/x/live.html')])
+  await flush(); await flush()
+  assert.equal(text('.live'), 'v3')
+  assert.notEqual(current.querySelector('.live'), secondNode)
+  templateLoader.clearScoped('/x/live.html')
+})
+
+test('base override 纯 config 变化只更新 prop 不重挂组件', async () => {
+  await mountHost()
+  setRules([rule('/x/rule.html', { config: { style: 'a' } })])
+  await flush(); await flush()
+  const button = firstButton()
+  assert.match(button.textContent, /first:0:a:session-1/)
+  setRules([rule('/x/rule.html', { config: { style: 'b' } })])
+  await flush(); await flush()
+  assert.equal(firstButton(), button)
+  assert.match(button.textContent, /first:0:b:session-1/)
+})
+
+test('无 .html 后缀的规则 url 卸载时同步清掉 descriptor 缓存与样式', async () => {
+  await mountHost()
+  setRules([rule('/x/rule')])
+  await flush(); await flush()
+  assert.equal(templateLoader.cache.has('http://localhost/x/rule.html'), true)
+  assert.ok(document.head.querySelector('style[vref="/x/rule"]'))
+  setRules([])
+  await flush(); await flush()
+  assert.equal(templateLoader.cache.has('http://localhost/x/rule.html'), false)
+  assert.equal(document.head.querySelector('style[vref="/x/rule"]'), null)
 })
 
 test('注册表校验：mode/config/槽名与来源整组替换', () => {

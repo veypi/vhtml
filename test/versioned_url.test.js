@@ -83,6 +83,18 @@ test('versionedHref：跨模块按最长前缀根匹配，相对路径各自取�
   }
 })
 
+test('原生 ESM 入口固定裸 URL：importModule 与 NativeExecutor.import 不经 versionedHref', async () => {
+  const { readFileSync } = await import('node:fs')
+  const importsSrc = readFileSync(new URL('../src/imports.js', import.meta.url), 'utf8')
+  const nativeSrc = readFileSync(new URL('../src/execution/native.js', import.meta.url), 'utf8')
+  const importModuleFn = importsSrc.split('export function importModule(')[1].split('\nexport ')[0]
+  const nativeImportFn = nativeSrc.split('  import(source) {')[1].split('\n  async ')[0]
+  assert.ok(importModuleFn.includes('return importNative(url.href)'))
+  assert.ok(!importModuleFn.includes('versionedHref'))
+  assert.ok(nativeImportFn.includes('return importNative(this.resources.resolve(source).href)'))
+  assert.ok(!nativeImportFn.includes('versionedHref'))
+})
+
 test('readModuleMeta：只读 scoped/unsafe，不再读取或暴露 vhtml-version / meta.version', () => {
   const url = 'http://localhost/modules/demo/index.html'
   const res = new Response('', {

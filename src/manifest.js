@@ -5,7 +5,6 @@ import {
   registerModuleHashes,
   removeModuleHashes,
   resourceMatcher,
-  versionedHref,
   withinModule,
 } from './resource.js'
 import { withImportBust } from './imports.js'
@@ -182,11 +181,10 @@ export class ModuleManifests {
       let count = 0
       if (kind !== 'template') count += this.preload(resources, name, true)
       for (const item of manifestClosure(entry.value.deps, name)) {
-        // env.js is imported natively: its transitive imports use clean URLs.
-        // Setup imports pass through importModule: direct edges carry __v and
-        // the import epoch; deeper native edges remain clean.
-        const versioned = kind === 'template' && item.depth === 1
-        count += this.preload(resources, item.name, versioned)
+        // ESM 模块表身份 = importNative 的地址：env/routes 入口与 template depth 1
+        // 经 importNative 只可能带 __ve（importEpoch），深层原生传递依赖始终裸 URL。
+        const bust = kind === 'template' && item.depth === 1
+        count += this.preload(resources, item.name, bust)
       }
       if (count) {
         manifestStats.preloaded += count
@@ -197,7 +195,7 @@ export class ModuleManifests {
     else entry.ready.then(run)
   }
 
-  preload(resources, name, versioned) {
+  preload(resources, name, bust) {
     if (!manifestPath(name)) return 0
     let href
     try {
@@ -206,11 +204,7 @@ export class ModuleManifests {
       return 0
     }
     if (!withinModule(resources, href)) return 0
-    let address = href
-    if (versioned) {
-      address = versionedHref(href) || href
-      address = withImportBust(address)
-    }
+    const address = bust ? withImportBust(href) : href
     if (this.links.has(address)) return 0
     const link = document.createElement('link')
     link.rel = 'modulepreload'
