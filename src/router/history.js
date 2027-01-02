@@ -147,6 +147,22 @@ export function createMemoryHistory(initial = '/', options = {}) {
   return api
 }
 
+let browserPopInterceptor = null
+
+/**
+ * 注册浏览器 popstate 拦截器：仅对明确的后退（vhtml 序号算出 step > 0）调用 fn()。
+ * fn 返回 true 表示本次 Back 已由外部（如 OS 窗口内 memory router）消费：框架用
+ * history.go(step) 抵消本次浏览器遍历并吞掉恢复产生的 popstate（不通知 browser router）；
+ * 返回 false 或抛错均回落原生 popstate。返回幂等注销函数（只注销本次注册的 fn）。
+ */
+export function setBrowserPopInterceptor(fn) {
+  const next = typeof fn === 'function' ? fn : null
+  browserPopInterceptor = next
+  return () => {
+    if (next && browserPopInterceptor === next) browserPopInterceptor = null
+  }
+}
+
 export function getBrowserHistory() {
   if (browserHistory) return browserHistory
   const listeners = new Set()
@@ -158,7 +174,46 @@ export function getBrowserHistory() {
     const d = window.history.state && window.history.state.__vhtmlDepth
     return Number.isFinite(d) && d > 0 ? d : 0
   }
+  // __vhtmlSeq 沿栈单调递增（replace 保留当前序号）：用于精确计算浏览器回退步数，
+  // 使被接管的 Back 可用 history.go(step) 退回原条目而不增删历史项。hash 复制产生的
+  // 同序号条目或外部无序号条目算不出正 step → 不拦截，回落原生行为。
+  const seqOf = (state) => {
+    const seq = state && state.__vhtmlSeq
+    return Number.isFinite(seq) && seq > 0 ? seq : null
+  }
+  let seqCounter = seqOf(window.history.state) || 0
+  let currentSeq = seqOf(window.history.state)
+  if (currentSeq === null) {
+    currentSeq = ++seqCounter
+    window.history.replaceState({ ...(window.history.state || {}), __vhtmlSeq: currentSeq }, '', window.location.href)
+  }
+  let restoreTargetSeq = null
   window.addEventListener('popstate', () => {
+    if (restoreTargetSeq !== null) {
+      const seq = seqOf(window.history.state)
+      if (seq === restoreTargetSeq) {
+        restoreTargetSeq = null
+        return
+      }
+      // 非本次补偿遍历（如恢复未到达后用户又手动导航）：不吞真实导航
+      restoreTargetSeq = null
+    }
+    const targetSeq = seqOf(window.history.state)
+    const step = targetSeq !== null && currentSeq !== null ? currentSeq - targetSeq : 0
+    if (step > 0 && browserPopInterceptor) {
+      let handled = false
+      try {
+        handled = !!browserPopInterceptor()
+      } catch (error) {
+        console.error('[vhtml] browser popstate interceptor failed', error)
+      }
+      if (handled) {
+        restoreTargetSeq = currentSeq
+        window.history.go(step)
+        return
+      }
+    }
+    currentSeq = targetSeq
     emit({ type: 'popstate', url: window.location.href, committed: true })
   })
   browserHistory = {
@@ -176,12 +231,14 @@ export function getBrowserHistory() {
       emit({ type, to, source, committed: false })
     },
     push(to, source = null) {
-      window.history.pushState({ __vhtmlDepth: depthOf() + 1 }, '', to)
+      currentSeq = ++seqCounter
+      window.history.pushState({ __vhtmlSeq: currentSeq, __vhtmlDepth: depthOf() + 1 }, '', to)
       emit({ type: 'push', to, url: window.location.href, source, committed: true })
     },
     replace(to, source = null) {
-      // 保留条目上其它 state 字段，只改写层级
-      window.history.replaceState({ ...(window.history.state || {}), __vhtmlDepth: depthOf() }, '', to)
+      // 保留条目上其它 state 字段与序号，只改写层级
+      if (currentSeq === null) currentSeq = ++seqCounter
+      window.history.replaceState({ ...(window.history.state || {}), __vhtmlSeq: currentSeq, __vhtmlDepth: depthOf() }, '', to)
       emit({ type: 'replace', to, url: window.location.href, source, committed: true })
     },
     go(n) { window.history.go(n) },

@@ -2,8 +2,9 @@
 import {
   moduleIdentity,
   normalizeScoped,
+  registerModuleHashes,
+  removeModuleHashes,
   resourceMatcher,
-  versionedHref,
   withinModule,
 } from './resource.js'
 import { withImportBust } from './imports.js'
@@ -32,6 +33,16 @@ function manifestPath(value, source = false) {
   return source ? /\.(?:m?js|html)$/.test(value) : /\.m?js$/.test(value)
 }
 
+const HASH_VALUE_RE = /^[0-9a-f]{12}$/
+
+function hashPath(value) {
+  if (typeof value !== 'string' || !value || value.length > 1024) return false
+  if (value.startsWith('/') || value.startsWith('@') || value.startsWith('//')) return false
+  if (value.includes('\\') || value.includes('?') || value.includes('#')) return false
+  if (/^[a-z][a-z\d+.-]*:/i.test(value)) return false
+  return value.split('/').every((seg) => seg !== '' && seg !== '.' && seg !== '..')
+}
+
 function manifestValue(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   if (value.schema !== undefined && value.schema !== 1) return null
@@ -43,7 +54,17 @@ function manifestValue(value) {
     const valid = [...new Set(items.filter((item) => manifestPath(item)))]
     if (valid.length) deps[source] = valid
   }
-  return { deps }
+  const hashInput = value.hashes
+  const hashes = Object.create(null)
+  if (hashInput !== undefined && hashInput !== null) {
+    if (typeof hashInput !== 'object' || Array.isArray(hashInput)) return null
+    for (const [name, hash] of Object.entries(hashInput)) {
+      if (hashPath(name) && typeof hash === 'string' && HASH_VALUE_RE.test(hash)) {
+        hashes[name] = hash
+      }
+    }
+  }
+  return { deps, hashes }
 }
 
 // Breadth-first, deterministic and cycle-safe. The entry itself is excluded;
@@ -95,6 +116,7 @@ export class ModuleManifests {
       timer: null,
     }
     this.entries.set(key, entry)
+    removeModuleHashes(key)
     entry.timer = setTimeout(() => entry.controller.abort(), MANIFEST_TIMEOUT)
     entry.ready = Promise.resolve().then(async () => {
       manifestStats.requests++
@@ -133,6 +155,7 @@ export class ModuleManifests {
           return
         }
         entry.value = parsed
+        registerModuleHashes(key, parsed.hashes)
         manifestStats.loaded++
         markTimeline('vhtml:manifest-ready', { scoped: key })
       } catch (_) {
@@ -158,11 +181,10 @@ export class ModuleManifests {
       let count = 0
       if (kind !== 'template') count += this.preload(resources, name, true)
       for (const item of manifestClosure(entry.value.deps, name)) {
-        // env.js is imported natively: its transitive imports use clean URLs.
-        // Setup imports pass through importModule: direct edges carry __v and
-        // the import epoch; deeper native edges remain clean.
-        const versioned = kind === 'template' && item.depth === 1
-        count += this.preload(resources, item.name, versioned)
+        // ESM 模块表身份 = importNative 的地址：env/routes 入口与 template depth 1
+        // 经 importNative 只可能带 __ve（importEpoch），深层原生传递依赖始终裸 URL。
+        const bust = kind === 'template' && item.depth === 1
+        count += this.preload(resources, item.name, bust)
       }
       if (count) {
         manifestStats.preloaded += count
@@ -173,7 +195,7 @@ export class ModuleManifests {
     else entry.ready.then(run)
   }
 
-  preload(resources, name, versioned) {
+  preload(resources, name, bust) {
     if (!manifestPath(name)) return 0
     let href
     try {
@@ -182,11 +204,7 @@ export class ModuleManifests {
       return 0
     }
     if (!withinModule(resources, href)) return 0
-    let address = href
-    if (versioned) {
-      address = versionedHref(href, resources) || href
-      address = withImportBust(address)
-    }
+    const address = bust ? withImportBust(href) : href
     if (this.links.has(address)) return 0
     const link = document.createElement('link')
     link.rel = 'modulepreload'
@@ -208,6 +226,7 @@ export class ModuleManifests {
       entry.controller.abort()
     }
     this.entries.clear()
+    removeModuleHashes()
     for (const link of this.links.values()) link.remove()
     this.links.clear()
   }
@@ -220,6 +239,7 @@ export class ModuleManifests {
       clearTimeout(entry.timer)
       entry.controller.abort()
       this.entries.delete(key)
+      removeModuleHashes(key)
     }
     for (const [url, link] of this.links) {
       if (!matches(url)) continue

@@ -17,7 +17,7 @@ import (
 	"github.com/veypi/vigo/logv"
 )
 
-var version = "v0.14.2" // 与 package.json version 保持同步
+var version = "v0.14.4" // 与 package.json version 保持同步
 
 func main() {
 	cfg := &Config{I18n: i18n.DefaultConfig()}

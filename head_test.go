@@ -1,9 +1,11 @@
 package vhtml
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -32,7 +34,7 @@ func assertHeadMatchesGET(t *testing.T, router vigo.Router, target string, heade
 	if head.Body.Len() != 0 {
 		t.Errorf("HEAD %s wrote %d body bytes", target, head.Body.Len())
 	}
-	for _, key := range []string{"Content-Type", "Cache-Control", "ETag", "Vhtml-Scoped", "Vhtml-Version"} {
+	for _, key := range []string{"Content-Type", "Cache-Control", "ETag", "Vhtml-Scoped"} {
 		if got, want := head.Header().Get(key), get.Header().Get(key); got != want {
 			t.Errorf("HEAD %s %s = %q, GET = %q", target, key, got, want)
 		}
@@ -85,16 +87,32 @@ func TestApplicationRouterHEAD(t *testing.T) {
 		t.Errorf("intro shell = %d, body %q", intro.Code, intro.Body.String())
 	}
 
-	get := requestRouter(t, root, http.MethodGet, "/v/vendor/acorn.js", nil)
-	version := get.Header().Get("Vhtml-Version")
-	if version != "" {
-		target := "/v/vendor/acorn.js?__v=" + version
+	if os.Getenv("debug") == "" {
+		manifestRes := requestRouter(t, root, http.MethodGet, "/v/manifest.json", nil)
+		if manifestRes.Code != http.StatusOK {
+			t.Fatalf("GET /v/manifest.json = %d", manifestRes.Code)
+		}
+		var manifest moduleManifest
+		if err := json.Unmarshal(manifestRes.Body.Bytes(), &manifest); err != nil {
+			t.Fatal(err)
+		}
+		got := manifest.Hashes["vendor/acorn.js"]
+		if got == "" {
+			t.Fatal("manifest hashes missing vendor/acorn.js")
+		}
+		target := "/v/vendor/acorn.js?__v=" + got
 		assertHeadMatchesGET(t, root, target, nil)
 		response := requestRouter(t, root, http.MethodHead, target, nil)
-		if got := response.Header().Get("Cache-Control"); got != cacheRevalidate {
-			t.Errorf("query-versioned ordinary file Cache-Control = %q, want %q", got, cacheRevalidate)
+		if cache := response.Header().Get("Cache-Control"); cache != cacheImmutable {
+			t.Errorf("file-hash-versioned HEAD Cache-Control = %q, want %q", cache, cacheImmutable)
 		}
+		stale := requestRouter(t, root, http.MethodHead, "/v/vendor/acorn.js?__v=stale", nil)
+		if cache := stale.Header().Get("Cache-Control"); cache != cacheRevalidate {
+			t.Errorf("stale-hash HEAD Cache-Control = %q, want %q", cache, cacheRevalidate)
+		}
+	}
 
+	if os.Getenv("debug") == "" {
 		entries, err := distfs.ReadDir("dist")
 		if err != nil {
 			t.Fatal(err)

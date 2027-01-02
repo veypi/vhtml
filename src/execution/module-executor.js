@@ -146,7 +146,9 @@ export class ModuleExecutor {
       loadModule(){throw new Error('Use module-local imports in isolated env.js')},
       addAlias(){throw new Error('Aliases are configured by the host')},
       addPrimaryAlias(){throw new Error('Aliases are configured by the host')},
-      addSlotOverride(){throw new Error('Aliases are configured by the host')}
+      setPrimaryAliases(){throw new Error('Aliases are configured by the host')},
+      clearPrimaryAliases(){throw new Error('Aliases are configured by the host')},
+      setSlotOverrides(){throw new Error('Aliases are configured by the host')}
     }))`,
       this.#moduleScope,
       this.resources.resolve('./env.js').href,

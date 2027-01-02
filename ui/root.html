@@ -13,7 +13,7 @@
   <vrouter></vrouter>
 </body>
 <script type="module">
-  import VHTML from "{{.scoped}}/vhtml.min.js"
+  import VHTML from "{{.scoped}}/vhtml.min.js{{with .frameworkVersion}}?__v={{.}}{{end}}"
   window.$vhtml = new VHTML(document.body, "{{.scoped}}")
 </script>
 

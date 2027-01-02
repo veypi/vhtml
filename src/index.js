@@ -11,7 +11,7 @@ import { templateLoader } from './loader.js'
 import { disposeRuntimeSubtree, instanceOf } from './component-instance.js'
 import { createRuntimeContext, RUNTIME } from './module.js'
 import { EnsureWrap, flushSync as flushReactive } from './reactive.js'
-import { createMemoryHistory, registerRouterHistory } from './router.js'
+import { createMemoryHistory, registerRouterHistory, setBrowserPopInterceptor } from './router.js'
 import { warnObserverFallback } from './component-scope.js'
 import { perfStats } from './perf-stats.js'
 import { normalizeTemplate } from './template-normalize.js'
@@ -126,6 +126,15 @@ class VHTML {
    */
   flushSync() {
     flushReactive()
+  }
+
+  /**
+   * 浏览器 Back 拦截器（经实例方法取当前运行 bundle 的同一 history 单例）：
+   * 仅对明确的后退 popstate 调 fn()；返回 true 表示已由外部消费，框架用 history.go(step)
+   * 退回原条目且不通知 browser router；false/抛错回落原生 Back。返回幂等注销函数。
+   */
+  setBrowserPopInterceptor(fn) {
+    return setBrowserPopInterceptor(fn)
   }
 
   /**
@@ -287,8 +296,9 @@ class VHTML {
 }
 
 export default VHTML
-export { createMemoryHistory, registerRouterHistory }
+export { createMemoryHistory, registerRouterHistory, setBrowserPopInterceptor }
 
 VHTML.createMemoryHistory = createMemoryHistory
 VHTML.registerRouterHistory = registerRouterHistory
+VHTML.setBrowserPopInterceptor = setBrowserPopInterceptor
 window.VHTML = VHTML

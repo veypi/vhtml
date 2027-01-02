@@ -55,7 +55,7 @@ function transport() {
 
 async function baseline(deps) {
   const net = transport()
-  await net.get('env.js?__vn=probe')
+  await net.get('env.js?__v=probe')
   const loaded = new Map()
   const discover = (name) => {
     if (loaded.has(name)) return loaded.get(name)
@@ -69,7 +69,7 @@ async function baseline(deps) {
 
 async function withManifest(deps) {
   const net = transport()
-  await Promise.all([net.get('manifest.json'), net.get('env.js?__vn=probe')])
+  await Promise.all([net.get('manifest.json'), net.get('env.js?__v=probe')])
   const names = ['env.js', ...manifestClosure(deps, 'env.js').map((item) => item.name)]
   await Promise.all(names.map((name) => net.get(name)))
   // Formal imports now reuse the module map; no second network discovery pass.

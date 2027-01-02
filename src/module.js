@@ -16,7 +16,6 @@ import {
   normalizeScoped,
   resourceMatcher,
   platformResources,
-  bootstrapHref,
 } from './resource.js'
 export { normalizeScoped, getModulePath } from './resource.js'
 import { moduleRecord, registerModule } from './execution/context.js'
@@ -241,25 +240,18 @@ export class ModuleContextManager {
     this.modMap = new Map()
     this.moduleMetadata = new Map()
     this.manifests = new ModuleManifests()
-    // 版本号待刷新集合：失效（clear / clearScoped）后的模块重建时必须重新探测
-    // 版本号；策略记录（scoped / unsafe）不动，仍以首次为准。
-    this._staleVersions = new Set()
     this._globalAliases = Object.freeze({})
     // host 特权档（profile 规则表）：优先级最高的 alias 表，仅根模块 env
     // 可经 addPrimaryAlias 注册；clearScoped 不清（与全局层同生命周期）
     this._primaryAliases = Object.freeze({})
-    // 槽规则命中记录（宿主侧可观测）：配了但没命中的规则能被看见（P2-22）
-    this._slotOverrideHits = new Set()
-    // slot override 规则表（V2，profile.md §2）：键 = 宿主组件运行期实际 ref
-    //（templateRef：去 .html 留 query）+ '\n' + 槽名；值 = {component, slot, url, mode}。
-    // alias 与 slot 对同一组件互斥（alias 整体替换后 ref 变了，旧键永不命中）。
-    // 片段装载/样式释放在 loader.js（fetchFragment/releaseFragment，经 fragmentRelease 钩子
-    // 免循环依赖）；slotOverrideVersion = 响应式版本号：注册/注销/片段就绪 bump，
-    // 出口 watch 重估（片段就绪自动重渲、规则删除自动回退 projected/fallback）。
-    this._slotOverrides = Object.create(null)
+    // 槽规则按来源整组替换。不同来源按首次注册顺序叠加，同来源内部保持声明顺序；
+    // override/soft 取最后一条有效规则，append 全部挂载。规则 id 不含 config 与 gen：
+    // 同 config 显式重发换 gen 重挂（配合 clearScoped 热刷新），只改 config 保留 gen 原地更新。
+    this._slotOverrides = new Map()
+    this._slotOverrideGen = 0
+    this._slotOverrideHits = new Map()
+    this._slotOverrideErrors = new Map()
     this.slotOverrideVersion = Wrap({v: 0})
-    // loader.js 装配（removeSlotOverride 时释放片段样式）；测试可替换
-    this.fragmentRelease = null
     // $mod 二级树的全局层（v0.10.1）：模块 proxy 的 root 链终点。各模块
     // $mod 本地无 key 时读/写穿透到 globals——动态回落取代 addWrapper 复制
     this.globals = Wrap({})
@@ -297,17 +289,12 @@ export class ModuleContextManager {
     const entries = [...this.modMap.values()]
     this.modMap.clear()
     this.manifests.clear()
-    // 元数据里的策略记录保留（首次为准）；版本号标记为待刷新：重建时重新探测，
-    // 否则会继续用旧版本号请求（CDN 里旧键的内容还在）。
-    for (const key of this.moduleMetadata.keys()) this._staleVersions.add(key)
     for (const entry of entries) entry.execution?.retire?.()
     this._globalAliases = Object.freeze({})
     this._primaryAliases = Object.freeze({})
-    // 槽规则连带片段缓存与样式一并释放（否则 <style> 残留、片段常驻）
-    for (const rule of Object.values(this._slotOverrides))
-      this.fragmentRelease?.(rule.source)
-    this._slotOverrides = Object.create(null)
-    this._slotOverrideHits = new Set()
+    this._slotOverrides.clear()
+    this._slotOverrideHits.clear()
+    this._slotOverrideErrors.clear()
     // 保留同一个 Wrap 只 bump 版本：已挂载出口的 watch 登记在旧对象上，
     // 整体替换 Wrap → 旧 watch 永不触发（槽替换此后失效）
     this.slotOverrideVersion.v++
@@ -334,38 +321,12 @@ export class ModuleContextManager {
         entry.execution?.retire?.()
       }
     }
-    // 同上：失效模块的版本号标记为待刷新，重建时重新探测当前版本。
-    for (const key of this.moduleMetadata.keys())
-      if (matches(address(key))) this._staleVersions.add(key)
     this.manifests.clearScoped(prefix)
   }
 
   preloadTemplate(mod, source) {
     const resources = moduleRecord(mod)?.resources
     if (resources) this.manifests.prepare(resources, source, 'template')
-  }
-
-  /**
-   * 已知模块里覆盖该地址的最长前缀模块的版本号（根模块覆盖全部地址）。
-   * 未知或已失效待重建 → ''（调用方按无版本处理；跨模块时走引导 nonce 重新学）。
-   */
-  versionFor(href) {
-    let pathname
-    try {
-      pathname = new URL(href, window.location.origin).pathname
-    } catch (_) {
-      return ''
-    }
-    let best = null
-    for (const key of this.moduleMetadata.keys()) {
-      const hit =
-        key === ''
-          ? pathname.startsWith('/')
-          : pathname === key || pathname.startsWith(key + '/')
-      if (hit && (best === null || key.length > best.length)) best = key
-    }
-    if (best === null || this._staleVersions.has(best)) return ''
-    return this.moduleMetadata.get(best)?.version || ''
   }
 
   async getModule(scoped = '', metadata = null, patch = {}, ancestors = []) {
@@ -400,38 +361,31 @@ export class ModuleContextManager {
       try {
         markTimeline('vhtml:module-start', { scoped })
         this.assertCurrent(entry)
-        // 策略记录（scoped / unsafe）以首次为准，不随后续响应改写；版本号是
-        // 缓存键事实：失效重建（clear / clearScoped）后必须重新探测，否则会继续
-        // 用旧版本号请求（CDN 里旧键的内容还在）。
+        // 策略记录（scoped / unsafe）以首次为准，不随后续响应改写；缓存键版本
+        // 由 manifest.json 的逐文件 hashes 表经 resource.js 注册表提供。
         meta = this.moduleMetadata.get(scoped) || meta
         let envFound
-        if (!meta || this._staleVersions.has(scoped)) {
+        if (!meta) {
           const identity = moduleIdentity(scoped, window.location.origin)
           const url = identity.root + 'env.js'
-          // 引导请求：nonce + no-cache 保证回源——版本号只能从当前响应头学，
-          // 命中缓存会学到旧版本号。import() 本身拿不到响应头，所以探测不能省。
-          const response = await fetch(bootstrapHref(url), {
+          // 仅在首次元信息未知时探测 env.js（裸 URL + no-cache），读 vhtml-scoped /
+          // vhtml-unsafe 与判 envFound；不发随机 ?__v=。
+          const response = await fetch(url, {
             redirect: 'error',
             cache: 'no-cache',
             signal: AbortSignal.timeout(10000),
           })
           try {
             const probed = readModuleMeta(response, url)
-            if (!meta) {
-              meta = response.headers.has('vhtml-scoped')
-                ? probed
-                : {
-                    ...identity,
-                    unsafe: probed.unsafe,
-                    version: probed.version,
-                  }
-            } else if (probed.version) {
-              meta = { ...meta, version: probed.version }
-            }
+            meta = response.headers.has('vhtml-scoped')
+              ? probed
+              : {
+                  ...identity,
+                  unsafe: probed.unsafe,
+                }
             if (!response.ok && response.status !== 404)
               throw new Error(`HTTP ${response.status}: ${url}`)
             envFound = response.ok
-            this._staleVersions.delete(scoped)
           } finally {
             response.body?.cancel().catch(() => {})
           }
@@ -439,9 +393,6 @@ export class ModuleContextManager {
         this.assertCurrent(entry)
         entry.meta = Object.freeze(meta)
         this.moduleMetadata.set(scoped, entry.meta)
-        // $mod.version 统一可用（探测路径与模板响应路径同源），应用自写 URL
-        // 也能据此带版本键。
-        if (meta.version) patch = { ...patch, version: meta.version }
         const resources = new ModuleResources(meta)
         entry.resources = resources
         if (!meta.unsafe && envFound !== false) {
@@ -526,17 +477,28 @@ export class ModuleContextManager {
           throw new Error('addPrimaryAlias is host-only (root module env)')
         this.addAlias(scoped, key, url, 'primary')
       },
-      // slot override（V2）：profile 槽模板替换，host-only（同 addPrimaryAlias 档）。
-      // component = 宿主组件路径（归一化为运行期 ref）；slot '' = 默认槽；
-      // mode: override（默认，压 projected）/ soft（只压原生 fallback）
-      addSlotOverride: (component, slot, url, opts) => {
+      setPrimaryAliases: (table) => {
         this.assertCurrent(entry)
         if (scoped !== '')
-          throw new Error('addSlotOverride is host-only (root module env)')
-        this.addSlotOverride(component, slot, url, opts)
+          throw new Error('setPrimaryAliases is host-only (root module env)')
+        return this.setPrimaryAliases(table)
       },
-      // 槽规则命中回报（只读）：宿主侧 inspect 可见“配了但没命中”的规则
+      clearPrimaryAliases: () => {
+        this.assertCurrent(entry)
+        if (scoped !== '')
+          throw new Error('clearPrimaryAliases is host-only (root module env)')
+        this.clearPrimaryAliases()
+      },
+      // 槽规则按来源整组替换；空数组注销该来源。组件 URL 始终按平台根解析。
+      setSlotOverrides: (source, rules) => {
+        this.assertCurrent(entry)
+        if (scoped !== '')
+          throw new Error('setSlotOverrides is host-only (root module env)')
+        return this.setSlotOverrides(source, rules)
+      },
+      // 槽规则命中与最近挂载错误（只读）：宿主侧 inspect 可见未命中和失败规则。
       slotOverrideHits: () => this.slotOverrideHits(),
+      slotOverrideErrors: () => this.slotOverrideErrors(),
       // 组件 ref 单一出口（aic profile 装载层同源用：命中键、落点判定）
       templateRef: (source) => templateRef(source),
       // alias 键/值 + 槽名校验（aic profile 装载层注册契约同源用；
@@ -554,6 +516,23 @@ export class ModuleContextManager {
         continue
       bus.emitLocal(eventName, ...args)
     }
+  }
+
+  setPrimaryAliases(table) {
+    if (!table || typeof table !== 'object' || Array.isArray(table))
+      throw new Error('setPrimaryAliases: expected an alias table object')
+    const next = {}
+    // 先完整校验再换表，失败时不留下半张新表。
+    for (const [rawKey, rawValue] of Object.entries(table)) {
+      const key = normalizeAliasKey(rawKey)
+      next[key] = normalizeAliasValue(key, rawValue)
+    }
+    this._primaryAliases = Object.freeze(next)
+    return true
+  }
+
+  clearPrimaryAliases() {
+    this._primaryAliases = Object.freeze({})
   }
 
   // tier: 'scoped' | 'global' | 'primary'（优先级递增序见 matchAlias 表档）
@@ -582,51 +561,103 @@ export class ModuleContextManager {
     return true
   }
 
-  // V2：注册槽替换规则（host 层；env 上下文已门、此处不再验 scoped）
-  //
-  // 片段落点 = 平台根绝对（开放问题 9）：url 在**注册期**解析成绝对 source，
-  // 之后缓存键 / 样式释放键 / 解析源三者统一用它。原先按消费方模块解析 →
-  // 同一规则在不同模块下落点不同（键漂移），且释放按原始 url 建键 → 永不命中。
-  addSlotOverride(component, slotName, url, {mode = 'override'} = {}) {
-    if (typeof component !== 'string' || !component.startsWith('/'))
-      throw new Error(`addSlotOverride: component must be an absolute path, got "${component}"`)
-    if (mode !== 'override' && mode !== 'soft')
-      throw new Error(`addSlotOverride: mode must be override|soft, got "${mode}"`)
-    if (typeof url !== 'string' || !url.startsWith('/'))
-      throw new Error(`addSlotOverride: url must be an absolute path, got "${url}"`)
-    const ref = templateRef(component)
-    const slot = slotName == null ? '' : String(slotName)
-    // 槽名白名单：'\n' 是规则键分隔符，含换行的槽名可与另一条 (组件, 槽) 撞键
-    if (!isValidSlotName(slot))
-      throw new Error(`addSlotOverride: slot name must match /^[a-zA-Z0-9_-]*$/, got "${slot}"`)
-    const source = platformResources().resolve(url).href
-    this._slotOverrides[ref + '\n' + slot] = {component: ref, slot, url, source, mode}
+  setSlotOverrides(sourceId, rules) {
+    if (typeof sourceId !== 'string' || !sourceId.trim())
+      throw new Error('setSlotOverrides: source must be a non-empty string')
+    if (!Array.isArray(rules))
+      throw new Error('setSlotOverrides: rules must be an array')
+    const source = sourceId.trim()
+    const prevRules = this._slotOverrides.get(source) || []
+    const occurrences = new Map()
+    const normalized = rules.map((input) => {
+      if (!input || typeof input !== 'object' || Array.isArray(input))
+        throw new Error('setSlotOverrides: each rule must be an object')
+      const {component, url, mode = 'override', config} = input
+      if (typeof component !== 'string' || !component.startsWith('/'))
+        throw new Error(`setSlotOverrides: component must be an absolute path, got "${component}"`)
+      if (!['override', 'soft', 'append'].includes(mode))
+        throw new Error(`setSlotOverrides: mode must be override|soft|append, got "${mode}"`)
+      if (typeof url !== 'string' || !url.startsWith('/'))
+        throw new Error(`setSlotOverrides: url must be an absolute path, got "${url}"`)
+      const slot = input.slot == null ? '' : String(input.slot)
+      if (!isValidSlotName(slot))
+        throw new Error(`setSlotOverrides: slot name must match /^[a-zA-Z0-9_-]*$/, got "${slot}"`)
+      if (config !== undefined && (!config || typeof config !== 'object' || Array.isArray(config)))
+        throw new Error('setSlotOverrides: config must be an object')
+      const ref = templateRef(component)
+      const base = [source, ref, slot, mode, url].join('\n')
+      const occurrence = occurrences.get(base) || 0
+      occurrences.set(base, occurrence + 1)
+      const id = `${base}\n${occurrence}`
+      const prev = prevRules.find((rule) => rule.id === id)
+      const sameConfig = prev && JSON.stringify(prev.config) === JSON.stringify(config)
+      const gen = prev && !sameConfig ? prev.gen : ++this._slotOverrideGen
+      // 与 parseRef 的补后缀规则一致：rule.source 直接落成带 .html 的 fetch 地址，
+      // 使 templateLoader.cache 键与 clearComponentStyles 的 matcher 同源。
+      const resolved = platformResources().resolve(url).href
+      return Object.freeze({
+        id,
+        gen,
+        sourceId: source,
+        component: ref,
+        slot,
+        url,
+        source: resolved.endsWith('.html') ? resolved : `${resolved}.html`,
+        mode,
+        config,
+      })
+    })
+    if (normalized.length) this._slotOverrides.set(source, Object.freeze(normalized))
+    else this._slotOverrides.delete(source)
+    const alive = new Set(normalized.map((rule) => rule.id))
+    for (const [id, row] of this._slotOverrideErrors)
+      if (row.sourceId === source && !alive.has(id)) this._slotOverrideErrors.delete(id)
     this.slotOverrideVersion.v++
-  }
-
-  // 槽规则命中回报：出口解析到规则时登记（键 = ref + '\n' + 槽名）
-  markSlotOverrideHit(componentRef, slotName = '') {
-    this._slotOverrideHits.add(componentRef + '\n' + (slotName == null ? '' : String(slotName)))
-  }
-
-  // 已命中的槽规则键集合（宿主侧 inspect 用）
-  slotOverrideHits() {
-    return new Set(this._slotOverrideHits)
-  }
-
-  removeSlotOverride(component, slotName = '') {
-    const key = templateRef(component) + '\n' + (slotName == null ? '' : String(slotName))
-    const rule = this._slotOverrides[key]
-    if (!rule) return false
-    delete this._slotOverrides[key]
-    this.slotOverrideVersion.v++
-    this.fragmentRelease?.(rule.source)   // 片段样式释放（新增生命周期成本，规则删除即清）
     return true
   }
 
-  // 出口查询：宿主 ref + 槽名 → 规则（无 = null）
-  slotOverrideFor(componentRef, slotName) {
-    return this._slotOverrides[componentRef + '\n' + (slotName ?? '')] || null
+  slotOverridesFor(componentRef, slotName) {
+    const slot = slotName == null ? '' : String(slotName)
+    const out = []
+    for (const rules of this._slotOverrides.values())
+      for (const rule of rules)
+        if (rule.component === componentRef && rule.slot === slot) out.push(rule)
+    return out
+  }
+
+  markSlotOverrideHit(rule) {
+    const current = this._slotOverrideHits.get(rule.id)
+    if (current) current.count++
+    else this._slotOverrideHits.set(rule.id, {component: rule.component, slot: rule.slot, url: rule.url, count: 1})
+  }
+
+  unmarkSlotOverrideHit(rule) {
+    const current = this._slotOverrideHits.get(rule.id)
+    if (!current) return
+    if (--current.count <= 0) this._slotOverrideHits.delete(rule.id)
+  }
+
+  // 按规则实例逐条返回当前存活命中（同槽多条规则各自独立，未被挂载的规则不在其中）。
+  slotOverrideHits() {
+    return Array.from(this._slotOverrideHits.values(), (row) => ({...row}))
+  }
+
+  markSlotOverrideError(rule, error) {
+    this._slotOverrideErrors.set(rule.id, {
+      sourceId: rule.sourceId,
+      component: rule.component,
+      slot: rule.slot,
+      url: rule.url,
+      error: error?.message || String(error),
+    })
+  }
+
+  clearSlotOverrideError(rule) {
+    this._slotOverrideErrors.delete(rule.id)
+  }
+
+  slotOverrideErrors() {
+    return Array.from(this._slotOverrideErrors.values())
   }
 
   // 三档表原样返回（不合并），优先级判定归 matchAlias。scoped 为 null/undefined

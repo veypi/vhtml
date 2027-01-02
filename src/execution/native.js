@@ -1,5 +1,4 @@
 import { prepareSource } from './source.js'
-import { versionedHref } from '../resource.js'
 import { createExecutionScope } from './realm.js'
 import { parseImports, importModule, importNative } from '../imports.js'
 import { normalizeRoutesModule } from '../router/matcher.js'
@@ -66,8 +65,7 @@ export class NativeExecutor {
     this.resources = resources
   }
   import(source) {
-    const href = this.resources.resolve(source).href
-    return importNative(versionedHref(href, this.resources) || href)
+    return importNative(this.resources.resolve(source).href)
   }
   async environment(mod, context, discovered) {
     if (discovered === false) return

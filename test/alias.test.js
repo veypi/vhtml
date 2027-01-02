@@ -222,3 +222,30 @@ test('resolveComponentUrl: unsafe module bypasses alias tables', () => {
   manager.addAlias('', '/ai', '/pwned', 'global')
   assert.equal(resolveComponentUrl('ai-box', runtimeOf('', true)), '/ai/box')
 })
+
+test('setPrimaryAliases: 原子整表替换、冻结与清空', () => {
+  const m = new ModuleContextManager()
+  m.setPrimaryAliases({ '/ai/box.html': '/fs/cloud/u/me/box.html' })
+  const first = m.getAliases('').primary
+  assert.equal(first['/ai/box.html'], '/fs/cloud/u/me/box.html')
+  assert.ok(Object.isFrozen(first))
+  assert.throws(() => m.setPrimaryAliases({
+    '/ai/other.html': '/other.html',
+    '/ai/bad.html': '/not-a-file',
+  }), /exact key/)
+  assert.equal(m.getAliases('').primary, first, '校验失败不留下半张新表')
+  m.setPrimaryAliases({ '/ai': '/custom' })
+  assert.deepEqual(m.getAliases('').primary, { '/ai': '/custom' })
+  m.clearPrimaryAliases()
+  assert.deepEqual(m.getAliases('').primary, {})
+})
+
+test('host-only: 非根模块不能替换 primary alias 或槽规则', () => {
+  const m = new ModuleContextManager()
+  const entry = { scoped: '/skills/demo' }
+  m.modMap.set(entry.scoped, entry)
+  const env = m.environmentContext(entry)
+  assert.throws(() => env.setPrimaryAliases({}), /host-only/)
+  assert.throws(() => env.clearPrimaryAliases(), /host-only/)
+  assert.throws(() => env.setSlotOverrides('profile', []), /host-only/)
+})

@@ -10,13 +10,25 @@ import (
 )
 
 func TestModuleCacheControl(t *testing.T) {
-	h := static.NewHandler(fstest.MapFS{
+	fsys := fstest.MapFS{
 		"app.js":            &fstest.MapFile{Data: []byte("export default 1")},
 		"index-D3x7bijn.js": &fstest.MapFile{Data: []byte("export default 2")},
 		"manifest.json":     &fstest.MapFile{Data: []byte(`{"schema":1}`)},
 		"root.html":         &fstest.MapFile{Data: []byte("<html>shell</html>")},
 		"docs/guide.txt":    &fstest.MapFile{Data: []byte("guide")},
-	}, static.WithSPA("root.html", nil, nil), static.WithSPACacheControl(cacheRevalidate), moduleCacheControl())
+	}
+	hashes := manifestHashes(embedETags(fsys))
+	appHash := hashes["app.js"]
+	if appHash == "" {
+		t.Fatal("hashes missing app.js")
+	}
+	if _, ok := hashes["manifest.json"]; ok {
+		t.Fatal("hashes must exclude manifest.json")
+	}
+	if _, ok := hashes["root.html"]; ok {
+		t.Fatal("hashes must exclude root.html")
+	}
+	h := static.NewHandler(fsys, static.WithSPA("root.html", nil, nil), static.WithSPACacheControl(cacheRevalidate), moduleCacheControl(hashes))
 
 	cases := []struct {
 		name   string
@@ -24,20 +36,19 @@ func TestModuleCacheControl(t *testing.T) {
 		accept string
 		want   string
 	}{
-		{name: "current query is not a cache identity", target: "/app.js?__v=v1", want: cacheRevalidate},
-		{name: "stale version", target: "/app.js?__v=old", want: cacheRevalidate},
-		{name: "missing version", target: "/app.js", want: cacheRevalidate},
-		{name: "bootstrap probe", target: "/app.js?__vn=nonce", want: cacheRevalidate},
-		{name: "repeated version", target: "/app.js?__v=v1&__v=v1", want: cacheRevalidate},
-		{name: "manifest always revalidates", target: "/manifest.json?__v=v1", want: cacheRevalidate},
-		{name: "raw shell always revalidates", target: "/root.html?__v=v1", want: cacheRevalidate},
-		{name: "SPA navigation always revalidates", target: "/route?__v=v1", accept: browserAcceptForTest, want: cacheRevalidate},
-		{name: "raw root shell always revalidates", target: "/?__v=v1", want: cacheRevalidate},
-		{name: "raw directory shell always revalidates", target: "/docs?__v=v1", want: cacheRevalidate},
-		{name: "hashed path current version", target: "/index-D3x7bijn.js?__v=v1", want: cacheImmutable},
+		{name: "matching file hash is immutable", target: "/app.js?__v=" + appHash, want: cacheImmutable},
+		{name: "stale hash revalidates", target: "/app.js?__v=000000000000", want: cacheRevalidate},
+		{name: "missing version revalidates", target: "/app.js", want: cacheRevalidate},
+		{name: "bootstrap nonce revalidates", target: "/app.js?__v=nonce", want: cacheRevalidate},
+		{name: "repeated __v revalidates even when one matches", target: "/app.js?__v=" + appHash + "&__v=" + appHash, want: cacheRevalidate},
+		{name: "manifest never immutable even with __v", target: "/manifest.json?__v=" + appHash, want: cacheRevalidate},
+		{name: "raw shell never immutable even with __v", target: "/root.html?__v=" + appHash, want: cacheRevalidate},
+		{name: "SPA navigation always revalidates", target: "/route?__v=" + appHash, accept: browserAcceptForTest, want: cacheRevalidate},
+		{name: "raw root shell always revalidates", target: "/?__v=" + appHash, want: cacheRevalidate},
+		{name: "raw directory shell always revalidates", target: "/docs?__v=" + appHash, want: cacheRevalidate},
+		{name: "hashed path with matching hash", target: "/index-D3x7bijn.js?__v=" + hashes["index-D3x7bijn.js"], want: cacheImmutable},
 		{name: "hashed path without version", target: "/index-D3x7bijn.js", want: cacheImmutable},
 		{name: "hashed path ignores stale query", target: "/index-D3x7bijn.js?__v=old", want: cacheImmutable},
-		{name: "hashed path ignores nonce", target: "/index-D3x7bijn.js?__vn=nonce", want: cacheImmutable},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -53,6 +64,28 @@ func TestModuleCacheControl(t *testing.T) {
 			if got := w.Header().Get("Cache-Control"); got != tc.want {
 				t.Errorf("Cache-Control = %q, want %q", got, tc.want)
 			}
+			if tc.want == cacheImmutable {
+				etag := w.Header().Get("ETag")
+				if etag == "" {
+					t.Fatal("immutable response missing ETag")
+				}
+				r304 := httptest.NewRequest(http.MethodGet, tc.target, nil)
+				r304.Header.Set("If-None-Match", etag)
+				if tc.accept != "" {
+					r304.Header.Set("Accept", tc.accept)
+				}
+				w304 := httptest.NewRecorder()
+				h.ServeHTTP(w304, r304)
+				if w304.Code != http.StatusNotModified || w304.Body.Len() != 0 {
+					t.Fatalf("conditional status = %d body=%d, want 304/empty", w304.Code, w304.Body.Len())
+				}
+				if got := w304.Header().Get("Cache-Control"); got != tc.want {
+					t.Errorf("304 Cache-Control = %q, want %q", got, tc.want)
+				}
+				if got := w304.Header().Get("ETag"); got != etag {
+					t.Errorf("304 ETag = %q, want %q", got, etag)
+				}
+			}
 		})
 	}
 
@@ -60,7 +93,8 @@ func TestModuleCacheControl(t *testing.T) {
 		target string
 		want   string
 	}{
-		{target: "/app.js?__v=v1", want: cacheRevalidate},
+		{target: "/app.js?__v=" + appHash, want: cacheImmutable},
+		{target: "/app.js?__v=stale", want: cacheRevalidate},
 		{target: "/index-D3x7bijn.js", want: cacheImmutable},
 	} {
 		r := httptest.NewRequest(http.MethodHead, tc.target, nil)
