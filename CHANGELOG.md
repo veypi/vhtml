@@ -1,6 +1,6 @@
 # 更新日志
 
-## [0.14.4] - 2027-01-01
+## [0.14.4] - 2027-01-02
 
 - **浏览器 Back 拦截器 `setBrowserPopInterceptor(fn)`**：browser history 条目 state 新增沿栈单调递增的 `__vhtmlSeq`（`replaceState` 保留原序号），`popstate` 时在通知 browser `RouterView` 前先调拦截器（仅 `step > 0` 的明确后退；前进、hash 同序号、外部无序号条目不触发）。`fn()` 返回 `true` 时以 `history.go(step)` 抵消本次浏览器遍历并吞掉补偿 `popstate`（主路由零通知、历史栈不增条目）；返回 `false` 或抛错均回落原生 Back。实例方法 `VHTML.setBrowserPopInterceptor`（或命名导出）返回幂等注销函数，供 aic OS 多窗口按鼠标所在窗口分发返回；`ui/docs/SKILL.md`（含镜像）已同步，版本保持 0.14.4，`dist/` 已重建。
 
@@ -9,7 +9,7 @@
 - **Profile 组件化槽规则（破坏性）**：删除静态 fragment 加载、purity 闸门与 `addSlotOverride`/`removeSlotOverride` 片段 API，改为根模块 host 专用 `setSlotOverrides(source, rules)` 按来源整组注册完整 vhtml 组件。支持 `override`（默认）/ `soft` / `append`、同槽多规则、可选 `config` prop 和出口 `vbind` 响应式 props（子组件须在 `$data` 预声明同名字段）；override/soft 最后一条生效，append 按声明顺序全部追加。规则身份跨 config 更新与重排稳定，组件、watcher、异步挂载和错误状态随来源替换完整释放；失败使用框架可见占位并经 `slotOverrideErrors()` 诊断，不做旧数据兼容。`slotOverrideHits()` 返回当前实际挂载存活规则的 `{component, slot, url, count}[]`（同槽未挂载的 override 不再混入）；卸载样式在无同 ref 活实例后经 `clearComponentStyles` 连同对应 descriptor 一起释放，不 bump 全局 import epoch、不 retire 模块上下文。另：`setLocation` params 的 null/undefined 与 query 一致删除键，unsafe 模块 `$router` 桥接补传 `options`。
 - **primary alias 原子热替换**：新增 `setPrimaryAliases(table)` / `clearPrimaryAliases()`，先完整校验再 copy-on-write 换表，拒绝半张无效表；只影响之后挂载的组件，不隐式重挂现有实例。unsafe 模块同步禁用这些宿主注册口。
 - **审查修复：ESM 裸 URL 身份恒定、槽规则显式换表代际与无后缀缓存清理**：①原生 ESM 路径 `importModule` 与 `NativeExecutor.import` 不再走 `versionedHref`，固定把裸 URL 交给 `importNative`（仅按 `importEpoch` 带 `__ve`），消除异步 `manifest.json` hashes 到达前后同一模块在浏览器模块表中分裂成两份实例的时序问题；`modulepreload` 同步去掉 `?__v=`，入口/depth 1 用 `withImportBust(href)`、深层传递依赖用裸 `href`，与真实 ESM 请求严格一致。fetch 型资源（模板、`ModuleResources.open` GET/HEAD、head script/link）保留逐文件 `?__v=` hash 机制。②`setSlotOverrides` 为每条规则维护单调挂载代际 `gen`（不放进对外稳定的 `rule.id`）：同 `config` 显式重发（含同 tick 先 `[]` 再重加）换新 `gen` 重挂组件，配合 `clearScoped` 热预览同 URL 更新源码生效；纯 `config` 变化保留 `gen` 只更新 `data.config` 不重挂；纯响应式重算仍不重试失败规则。③槽规则 `rule.source` 在注册时一次规范化为补 `.html` 的 fetch URL（与 `parseRef`/`fetchUI` 缓存键一致），卸载最后一个活实例时 `clearComponentStyles` 能同时清掉 descriptor 缓存与 `<style>`（覆盖省略 `.html` 的规则 `url`）。补充 `test/slot-override.test.js`、`test/versioned_url.test.js`、`test/manifest.test.js` 回归；`docs/architecture/module-runtime.md` 与 `ui/docs/SKILL.md`（含镜像）同步；版本保持 0.14.4，`dist/` 已重建。
-- **手册与产物**：`ui/docs/SKILL.md` 更新新契约，`test/alias.test.js` 与 `test/slot-override.test.js` 覆盖原子替换、组件交互、vbind/config、append 保状态、错误不因响应式重算重试和 host-only 边界；`dist/` 已重建。
+- **手册与产物**：`ui/docs/SKILL.md` 更新新契约，frontmatter `version` 0.5.5 → 0.5.6（发版时同步 `aic-skills/vhtml/SKILL.md` 整文件镜像），`test/alias.test.js` 与 `test/slot-override.test.js` 覆盖原子替换、组件交互、vbind/config、append 保状态、错误不因响应式重算重试和 host-only 边界；`dist/` 已重建。
 
 ## [0.14.3] - 2026-12-30
 
